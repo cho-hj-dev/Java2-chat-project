@@ -112,6 +112,26 @@ public class MessageReceiver extends Thread {
     	        && type != DtoType.ACCOUNT_RECOVERY_RESULT) return;
 
         switch (type) {
+        case ADMIN_USER_ITEM: {
+            if (Application.adminFrame != null) Application.adminFrame.addUser(message);
+            break;
+        }
+        case ADMIN_USER_END: {
+            if (Application.adminFrame != null) Application.adminFrame.finishUsers(message);
+            break;
+        }
+        case ADMIN_USER_RESULT: {
+            if (Application.adminFrame != null) Application.adminFrame.finishUserChange(message);
+            break;
+        }
+        case ADMIN_USER_DISABLED: {
+            JOptionPane.showMessageDialog(Application.lobbyFrame,
+                    "관리자가 계정을 삭제 처리했습니다. 다시 로그인할 수 없습니다.");
+            for (ChatPanel panel : Application.chatPanelMap.values()) {
+                panel.connectionClosed();
+            }
+            break;
+        }
         case WHISPER_SENT: {
             String[] fields = message.split(",", 3);
             if (fields.length != 3) break;

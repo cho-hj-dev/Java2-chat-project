@@ -138,7 +138,7 @@ public class UserDao {
                 SELECT user_id, login_id, password_hash, nickname,
                        created_at, user_role
                 FROM users
-                WHERE login_id = ?
+                WHERE login_id = ? AND deleted_at IS NULL
                 """;
 
         try (Connection connection = DBConnection.getConnection();
@@ -170,7 +170,7 @@ public class UserDao {
     }
 
     public boolean isAdmin(int memberId) throws SQLException {
-        String sql = "SELECT user_role FROM users WHERE user_id = ?";
+        String sql = "SELECT user_role FROM users WHERE user_id = ? AND deleted_at IS NULL";
         try (Connection connection = DBConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, memberId);

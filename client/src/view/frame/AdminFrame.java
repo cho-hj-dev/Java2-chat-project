@@ -7,6 +7,7 @@ import dto.request.AdminRoomCloseRequest;
 import dto.request.AdminMessageListRequest;
 import dto.request.AdminMessageDeleteRequest;
 import dto.request.AdminWordRequest;
+import dto.request.AdminUserRequest;
 import dto.type.DtoType;
 import java.awt.BorderLayout;
 import java.nio.charset.StandardCharsets;
@@ -57,6 +58,12 @@ public class AdminFrame extends JFrame {
     private String roomRequestId;
     private String memberRequestId;
     private String closeRequestId;
+    private final DefaultTableModel users = readOnlyModel(
+            "회원 ID", "아이디", "닉네임", "권한", "가입 시각", "삭제 시각");
+    private final JTable userTable = new JTable(users);
+    private final JLabel userStatus = new JLabel("회원 조회 준비 중");
+    private String userRequestId;
+    private String userChangeId;
 
     public AdminFrame(JFrame owner) {
         super("관리자 화면");
@@ -70,11 +77,13 @@ public class AdminFrame extends JFrame {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("채팅방", createRoomsPanel());
         tabs.addTab("메시지", createMessagesPanel());
-        tabs.addTab("회원", placeholder("회원 관리"));
+        tabs.addTab("회원", createUsersPanel());
         tabs.addChangeListener(e -> {
             if (tabs.getSelectedIndex() == 1) {
                 refreshMessages();
                 refreshWords();
+            } else if (tabs.getSelectedIndex() == 2) {
+                refreshUsers();
             }
         });
         content.add(tabs, BorderLayout.CENTER);
@@ -170,6 +179,93 @@ public class AdminFrame extends JFrame {
         actions.add(remove);
         panel.add(actions, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private JPanel createUsersPanel() {
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        JPanel actions = new JPanel();
+        JButton refresh = new JButton("새로고침");
+        refresh.addActionListener(e -> refreshUsers());
+        actions.add(refresh);
+        JButton delete = new JButton("선택 회원 삭제");
+        delete.addActionListener(e -> changeSelectedUser(true));
+        actions.add(delete);
+        JButton restore = new JButton("선택 회원 복구");
+        restore.addActionListener(e -> changeSelectedUser(false));
+        actions.add(restore);
+        panel.add(actions, BorderLayout.NORTH);
+        userTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        panel.add(new JScrollPane(userTable), BorderLayout.CENTER);
+        panel.add(userStatus, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private void refreshUsers() {
+        if (!isDisplayable()) return;
+        users.setRowCount(0);
+        userRequestId = UUID.randomUUID().toString();
+        userStatus.setText("회원 조회 중...");
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new AdminUserRequest(DtoType.ADMIN_USER_LIST, userRequestId, 0))) {
+            userRequestId = null;
+            userStatus.setText("회원 조회 요청을 보내지 못했습니다.");
+        }
+    }
+
+    private void changeSelectedUser(boolean delete) {
+        int selected = userTable.getSelectedRow();
+        if (selected < 0 || userChangeId != null) return;
+        int id = ((Number) userTable.getValueAt(selected, 0)).intValue();
+        String loginId = (String) userTable.getValueAt(selected, 1);
+        boolean deleted = !"-".equals(userTable.getValueAt(selected, 5));
+        if (deleted == delete) {
+            userStatus.setText(delete ? "이미 삭제된 회원입니다." : "삭제되지 않은 회원입니다.");
+            return;
+        }
+        if (delete && Application.me != null
+                && loginId.equals(Application.me.getId())) {
+            userStatus.setText("본인 계정은 삭제할 수 없습니다.");
+            return;
+        }
+        int answer = JOptionPane.showConfirmDialog(this,
+                loginId + " 회원을 " + (delete ? "삭제" : "복구") + "하시겠습니까?"
+                        + (delete ? "\n삭제 후에는 로그인할 수 없습니다." : ""),
+                "회원 " + (delete ? "삭제" : "복구"),
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) return;
+        userChangeId = UUID.randomUUID().toString();
+        userStatus.setText("회원 상태 변경 중...");
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new AdminUserRequest(delete ? DtoType.ADMIN_USER_DELETE
+                        : DtoType.ADMIN_USER_RESTORE, userChangeId, id))) {
+            userChangeId = null;
+            userStatus.setText("회원 변경 요청을 보내지 못했습니다.");
+        }
+    }
+
+    public void addUser(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 7 || !fields[0].equals(userRequestId)) return;
+        users.addRow(new Object[] {Integer.parseInt(fields[1]),
+                decode(fields[2]), decode(fields[3]), fields[4],
+                fields[5].replace('T', ' '), fields[6].replace('T', ' ')});
+    }
+
+    public void finishUsers(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 2 || !fields[0].equals(userRequestId)) return;
+        userRequestId = null;
+        userStatus.setText("OK".equals(fields[1])
+                ? "회원 " + users.getRowCount() + "명 조회 완료"
+                : "회원 조회 거부 또는 오류: " + fields[1]);
+    }
+
+    public void finishUserChange(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 2 || !fields[0].equals(userChangeId)) return;
+        userChangeId = null;
+        if ("OK".equals(fields[1])) refreshUsers();
+        else userStatus.setText("회원 변경 거부 또는 오류: " + fields[1]);
     }
 
     private void refreshWords() {
@@ -393,9 +489,4 @@ public class AdminFrame extends JFrame {
                 : "참여자 조회 거부 또는 오류: " + fields[1]);
     }
 
-    private static JPanel placeholder(String title) {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(new JLabel(title, SwingConstants.CENTER), BorderLayout.CENTER);
-        return panel;
-    }
 }
