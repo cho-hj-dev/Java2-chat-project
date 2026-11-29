@@ -825,6 +825,18 @@ public class ChatPanel extends JPanel implements ActionListener {
         setComposerEnabled(false);
     }
 
+    public void reloadHistory() {
+        if (connectionClosed) return;
+        chatPane.setText("");
+        receivedFiles.clear();
+        clearReplyTarget();
+        beginHistory();
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new dto.request.ChatHistoryGetRequest(chatRoomName))) {
+            finishHistory(false);
+        }
+    }
+
     public void addHistoryItem(ChatHistoryItem item) {
         if (!historyLoaded && historyItems.size() < 30) {
             historyItems.add(item);
@@ -1146,14 +1158,19 @@ public class ChatPanel extends JPanel implements ActionListener {
                             payload));
 
             if (sent) {
-                appendText("[내 귓속말 → " + recipient.getName()
-                        + "] " + message + "\n");
                 msgTextF.setText("");
             } else {
                 JOptionPane.showMessageDialog(
                         frame, "귓속말을 전송하지 못했습니다.");
             }
             return;
+        }
+    }
+
+    public void showSentWhisper(String recipientName, String filteredText) {
+        if (historyLoaded) {
+            appendText("[내 귓속말 → " + recipientName + "] "
+                    + filteredText + "\n");
         }
     }
 

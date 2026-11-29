@@ -4,6 +4,10 @@ import app.Application;
 import dto.request.AdminRoomListRequest;
 import dto.request.AdminRoomMembersRequest;
 import dto.request.AdminRoomCloseRequest;
+import dto.request.AdminMessageListRequest;
+import dto.request.AdminMessageDeleteRequest;
+import dto.request.AdminWordRequest;
+import dto.type.DtoType;
 import java.awt.BorderLayout;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -20,6 +24,10 @@ import javax.swing.JTabbedPane;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
+import javax.swing.JComboBox;
+import javax.swing.JList;
+import javax.swing.DefaultListModel;
+import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.ListSelectionModel;
@@ -33,6 +41,19 @@ public class AdminFrame extends JFrame {
             "아이디", "닉네임", "참여 시각", "현재 방 입장");
     private final JTable roomTable = new JTable(rooms);
     private final JLabel roomStatus = new JLabel("채팅방 조회 준비 중");
+    private final DefaultTableModel messages = readOnlyModel(
+            "메시지 ID", "보낸 사람", "종류", "내용", "전송 시각");
+    private final JTable messageTable = new JTable(messages);
+    private final JComboBox<String> messageRoom = new JComboBox<>(
+            new String[] {"Lobby"});
+    private final JLabel messageStatus = new JLabel("메시지 조회 준비 중");
+    private String messageRequestId;
+    private String deleteRequestId;
+    private final DefaultListModel<String> wordModel = new DefaultListModel<>();
+    private final JList<String> wordList = new JList<>(wordModel);
+    private final JTextField wordInput = new JTextField(14);
+    private String wordRequestId;
+    private String wordChangeId;
     private String roomRequestId;
     private String memberRequestId;
     private String closeRequestId;
@@ -48,8 +69,14 @@ public class AdminFrame extends JFrame {
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("채팅방", createRoomsPanel());
-        tabs.addTab("메시지", placeholder("메시지 관리"));
+        tabs.addTab("메시지", createMessagesPanel());
         tabs.addTab("회원", placeholder("회원 관리"));
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedIndex() == 1) {
+                refreshMessages();
+                refreshWords();
+            }
+        });
         content.add(tabs, BorderLayout.CENTER);
         setContentPane(content);
 
@@ -102,6 +129,159 @@ public class AdminFrame extends JFrame {
         panel.add(split, BorderLayout.CENTER);
         panel.add(roomStatus, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private JPanel createMessagesPanel() {
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        JPanel top = new JPanel();
+        top.add(new JLabel("채팅방"));
+        messageRoom.addActionListener(e -> {
+            refreshMessages();
+            refreshWords();
+        });
+        top.add(messageRoom);
+        JButton refresh = new JButton("새로고침");
+        refresh.addActionListener(e -> refreshMessages());
+        top.add(refresh);
+        JButton delete = new JButton("선택한 메시지 삭제");
+        delete.addActionListener(e -> deleteSelectedMessage());
+        top.add(delete);
+        panel.add(top, BorderLayout.NORTH);
+        messageTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+                new JScrollPane(messageTable), createWordPanel());
+        split.setResizeWeight(0.7);
+        panel.add(split, BorderLayout.CENTER);
+        panel.add(messageStatus, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel createWordPanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setBorder(BorderFactory.createTitledBorder("이 방의 금칙어"));
+        panel.add(new JScrollPane(wordList), BorderLayout.CENTER);
+        JPanel actions = new JPanel();
+        actions.add(wordInput);
+        JButton add = new JButton("등록");
+        add.addActionListener(e -> changeWord(true));
+        actions.add(add);
+        JButton remove = new JButton("선택 삭제");
+        remove.addActionListener(e -> changeWord(false));
+        actions.add(remove);
+        panel.add(actions, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private void refreshWords() {
+        if (!isDisplayable() || messageRoom.getSelectedItem() == null) return;
+        wordModel.clear();
+        wordRequestId = UUID.randomUUID().toString();
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new AdminWordRequest(DtoType.ADMIN_WORD_LIST, wordRequestId,
+                        (String) messageRoom.getSelectedItem(), null))) {
+            wordRequestId = null;
+            messageStatus.setText("금칙어 조회 요청을 보내지 못했습니다.");
+        }
+    }
+
+    private void changeWord(boolean add) {
+        if (wordChangeId != null || messageRoom.getSelectedItem() == null) return;
+        String word = add ? wordInput.getText().trim() : wordList.getSelectedValue();
+        if (word == null || word.isBlank() || word.length() > 100) return;
+        wordChangeId = UUID.randomUUID().toString();
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new AdminWordRequest(add ? DtoType.ADMIN_WORD_ADD
+                        : DtoType.ADMIN_WORD_REMOVE, wordChangeId,
+                        (String) messageRoom.getSelectedItem(), word))) {
+            wordChangeId = null;
+            messageStatus.setText("금칙어 변경 요청을 보내지 못했습니다.");
+        }
+    }
+
+    public void addWord(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length == 2 && fields[0].equals(wordRequestId)) {
+            wordModel.addElement(decode(fields[1]));
+        }
+    }
+
+    public void finishWords(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 2 || !fields[0].equals(wordRequestId)) return;
+        wordRequestId = null;
+        if (!"OK".equals(fields[1])) {
+            messageStatus.setText("금칙어 조회 거부 또는 오류: " + fields[1]);
+        }
+    }
+
+    public void finishWordChange(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 2 || !fields[0].equals(wordChangeId)) return;
+        wordChangeId = null;
+        if ("OK".equals(fields[1])) {
+            wordInput.setText("");
+            refreshWords();
+        } else {
+            messageStatus.setText("금칙어 변경 거부 또는 오류: " + fields[1]);
+        }
+    }
+
+    private void refreshMessages() {
+        if (!isDisplayable() || messageRoom.getSelectedItem() == null) return;
+        messages.setRowCount(0);
+        messageRequestId = UUID.randomUUID().toString();
+        messageStatus.setText("메시지 조회 중...");
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new AdminMessageListRequest(messageRequestId,
+                        (String) messageRoom.getSelectedItem()))) {
+            messageRequestId = null;
+            messageStatus.setText("조회 요청을 보내지 못했습니다.");
+        }
+    }
+
+    private void deleteSelectedMessage() {
+        int selected = messageTable.getSelectedRow();
+        if (selected < 0 || deleteRequestId != null) return;
+        long id = ((Number) messageTable.getValueAt(selected, 0)).longValue();
+        String roomName = (String) messageRoom.getSelectedItem();
+        int answer = JOptionPane.showConfirmDialog(this,
+                "[" + roomName + "] 메시지 #" + id + "을 삭제하시겠습니까?\n"
+                        + "DB와 참여자의 채팅 화면에서 삭제됩니다.",
+                "메시지 삭제", JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) return;
+        deleteRequestId = UUID.randomUUID().toString();
+        messageStatus.setText("메시지 삭제 중...");
+        if (Application.sender == null || !Application.sender.sendMessage(
+                new AdminMessageDeleteRequest(deleteRequestId, roomName, id))) {
+            deleteRequestId = null;
+            messageStatus.setText("삭제 요청을 보내지 못했습니다.");
+        }
+    }
+
+    public void addMessage(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 6 || !fields[0].equals(messageRequestId)) return;
+        messages.addRow(new Object[] {Long.parseLong(fields[1]),
+                decode(fields[2]), fields[3], decode(fields[4]),
+                fields[5].replace('T', ' ')});
+    }
+
+    public void finishMessages(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 2 || !fields[0].equals(messageRequestId)) return;
+        messageRequestId = null;
+        messageStatus.setText("OK".equals(fields[1])
+                ? "최근 메시지 " + messages.getRowCount() + "건 조회 완료"
+                : "메시지 조회 거부 또는 오류: " + fields[1]);
+    }
+
+    public void finishDeleteMessage(String message) {
+        String[] fields = message.split(",", -1);
+        if (fields.length != 2 || !fields[0].equals(deleteRequestId)) return;
+        deleteRequestId = null;
+        if ("OK".equals(fields[1])) refreshMessages();
+        else messageStatus.setText("메시지 삭제 거부 또는 오류: " + fields[1]);
     }
 
     public void refreshRooms() {
@@ -171,9 +351,20 @@ public class AdminFrame extends JFrame {
     public void addRoom(String message) {
         String[] fields = message.split(",", -1);
         if (fields.length != 7 || !fields[0].equals(roomRequestId)) return;
+        String name = decode(fields[2]);
         rooms.addRow(new Object[] {Long.parseLong(fields[1]),
-                decode(fields[2]), fields[3], fields[4].replace('T', ' '),
+                name, fields[3], fields[4].replace('T', ' '),
                 Integer.parseInt(fields[5]), Integer.parseInt(fields[6])});
+        if (messageRoom.getItemCount() == 1 || !hasMessageRoom(name)) {
+            messageRoom.addItem(name);
+        }
+    }
+
+    private boolean hasMessageRoom(String name) {
+        for (int i = 0; i < messageRoom.getItemCount(); i++) {
+            if (name.equals(messageRoom.getItemAt(i))) return true;
+        }
+        return false;
     }
 
     public void finishRooms(String message) {

@@ -25,6 +25,10 @@ public class MessageSender {
             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
 
             switch (type) {
+            case ADMIN_MESSAGE_LIST, ADMIN_MESSAGE_DELETE, CHAT_HISTORY_GET,
+                    ADMIN_WORD_LIST, ADMIN_WORD_ADD, ADMIN_WORD_REMOVE:
+                writer.println(dto);
+                break;
             case ADMIN_ROOM_LIST, ADMIN_ROOM_MEMBERS, ADMIN_ROOM_CLOSE:
 	                writer.println(dto);
 	                break;
