@@ -25,6 +25,9 @@ public class MessageSender {
             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
 
             switch (type) {
+            case ADMIN_USER_LIST, ADMIN_USER_DELETE, ADMIN_USER_RESTORE:
+                writer.println(dto);
+                break;
             case ADMIN_MESSAGE_LIST, ADMIN_MESSAGE_DELETE, CHAT_HISTORY_GET,
                     ADMIN_WORD_LIST, ADMIN_WORD_ADD, ADMIN_WORD_REMOVE:
                 writer.println(dto);
@@ -103,7 +106,8 @@ public class MessageSender {
                 case SCHEDULE:
                     writer.println((ScheduleRequest) dto);
                     break;
-                   
+                default:
+                    return false;
             }
 
             writer.flush();

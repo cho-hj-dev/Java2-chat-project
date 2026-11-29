@@ -57,6 +57,7 @@ import dao.ImageGalleryDao;
 import dao.ChatReplyDao;
 import dao.AdminRoomDao;
 import dao.AdminMessageDao;
+import dao.AdminUserDao;
 
 public class ServerThread extends Thread {
 
@@ -327,6 +328,18 @@ public class ServerThread extends Thread {
     private void processReceiveMessage(DtoType type, String message)
             throws UserNotFoundException, ChatRoomNotFoundException, ChatRoomExistException, IOException {
         switch (type) {
+        case ADMIN_USER_LIST: {
+            sendAdminUsers(message);
+            break;
+        }
+        case ADMIN_USER_DELETE: {
+            changeAdminUser(message, true);
+            break;
+        }
+        case ADMIN_USER_RESTORE: {
+            changeAdminUser(message, false);
+            break;
+        }
         case ADMIN_WORD_LIST: {
             sendAdminWords(message);
             break;
@@ -1631,6 +1644,67 @@ public class ServerThread extends Thread {
     private boolean adminAllowed() throws SQLException {
         return loggedInUser != null
                 && new UserDao().isAdmin(loggedInUser.getMemberId());
+    }
+
+    private void sendAdminUsers(String requestId) {
+        if (!validRequestId(requestId)) return;
+        String status = "OK";
+        try {
+            if (!adminAllowed()) status = "DENIED";
+            else for (AdminUserDao.UserRow row : new AdminUserDao().findAll()) {
+                writeResponse(socket, DtoType.ADMIN_USER_ITEM + ":"
+                        + requestId + "," + row.id() + ","
+                        + encodeReplyField(row.loginId()) + ","
+                        + encodeReplyField(row.nickname()) + "," + row.role()
+                        + "," + row.createdAt() + ","
+                        + (row.deletedAt() == null ? "-" : row.deletedAt()));
+            }
+        } catch (SQLException e) {
+            System.err.println("관리자 회원 조회 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_USER_END + ":" + requestId
+                + "," + status);
+    }
+
+    private void changeAdminUser(String request, boolean delete) {
+        String[] fields = request.split(",", -1);
+        if (fields.length != 2 || !validRequestId(fields[0])) return;
+        String status;
+        int targetId = -1;
+        try {
+            targetId = Integer.parseInt(fields[1]);
+            if (targetId <= 0 || loggedInUser == null) {
+                status = "INVALID";
+            } else {
+                // 로그인 등록과 삭제·연결 종료를 같은 락으로 직렬화한다.
+                synchronized (chatService) {
+                    status = new AdminUserDao().change(loggedInUser.getMemberId(),
+                            targetId, delete).name();
+                    if (delete && "OK".equals(status)) {
+                        final int disabledId = targetId;
+                        chatService.getUsers().stream()
+                                .filter(user -> user.getMemberId() == disabledId)
+                                .findFirst().ifPresent(user -> {
+                                    writeResponse(user.getSocket(),
+                                            DtoType.ADMIN_USER_DISABLED + ":OK");
+                                    try {
+                                        user.getSocket().close();
+                                    } catch (IOException e) {
+                                        System.err.println("삭제 회원 연결 종료 실패");
+                                    }
+                                });
+                    }
+                }
+            }
+        } catch (NumberFormatException e) {
+            status = "INVALID";
+        } catch (SQLException e) {
+            System.err.println("관리자 회원 변경 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_USER_RESULT + ":"
+                + fields[0] + "," + status);
     }
 
     private void sendAdminWords(String request) {
