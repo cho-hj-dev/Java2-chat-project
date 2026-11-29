@@ -15,6 +15,8 @@ import exception.ChatRoomExistException;
 import exception.ChatRoomNotFoundException;
 import exception.UserNotFoundException;
 import service.ChatService;
+import service.ForbiddenWordService;
+import dao.RoomForbiddenWordDao;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -54,6 +56,7 @@ import dao.ImageGalleryDao;
 
 import dao.ChatReplyDao;
 import dao.AdminRoomDao;
+import dao.AdminMessageDao;
 
 public class ServerThread extends Thread {
 
@@ -324,6 +327,38 @@ public class ServerThread extends Thread {
     private void processReceiveMessage(DtoType type, String message)
             throws UserNotFoundException, ChatRoomNotFoundException, ChatRoomExistException, IOException {
         switch (type) {
+        case ADMIN_WORD_LIST: {
+            sendAdminWords(message);
+            break;
+        }
+        case ADMIN_WORD_ADD: {
+            changeAdminWord(message, true);
+            break;
+        }
+        case ADMIN_WORD_REMOVE: {
+            changeAdminWord(message, false);
+            break;
+        }
+	        case ADMIN_MESSAGE_LIST: {
+	            sendAdminMessages(message);
+	            break;
+	        }
+	        case ADMIN_MESSAGE_DELETE: {
+	            deleteAdminMessage(message);
+	            break;
+	        }
+	        case CHAT_HISTORY_GET: {
+	            try {
+	                String roomName = decodeReplyField(message);
+	                ChatRoom room = chatService.getChatRoom(roomName);
+	                if (room != null && room.getUsers().contains(loggedInUser)) {
+	                    sendRecentHistory(roomName);
+	                }
+	            } catch (IllegalArgumentException e) {
+	                // 잘못된 방 이름은 조회하지 않는다.
+	            }
+	            break;
+	        }
 	        case ADMIN_ROOM_CLOSE: {
 	            closeAdminRoom(message);
 	            break;
@@ -583,6 +618,13 @@ public class ServerThread extends Thread {
 	                     break;
 	                 }
 	
+	                 try {
+	                     whisperText = new ForbiddenWordService().filter(
+	                             targetRoom.getName(), whisperText);
+	                 } catch (SQLException exception) {
+	                     System.err.println("금칙어 조회 실패: " + exception.getErrorCode());
+	                     break;
+	                 }
 	                 MessageResponse whisper = new MessageResponse(
 	                         MessageType.WHISPER,
 	                         targetRoom.getName(),
@@ -606,6 +648,10 @@ public class ServerThread extends Thread {
 	
 	                 // 기존 sendMessage(outgoing)은 방 전체로 보내므로 여기서는 사용하지 않는다.
 	                 writeResponse(recipient.getSocket(), whisper);
+	                 writeResponse(socket, DtoType.WHISPER_SENT + ":"
+	                         + encodeReplyField(targetRoom.getName()) + ","
+	                         + encodeReplyField(recipient.getName()) + ","
+	                         + encodeReplyField(whisperText));
 	                 break;
 	             }
 	             
@@ -631,12 +677,22 @@ public class ServerThread extends Thread {
 	                 break;
 	             }
 		
+	             String filteredText = received.getMessage();
+	             if (received.getMessageType() == MessageType.CHAT) {
+	                 try {
+	                     filteredText = new ForbiddenWordService().filter(
+	                             targetRoom.getName(), filteredText);
+	                 } catch (SQLException exception) {
+	                     System.err.println("금칙어 조회 실패: " + exception.getErrorCode());
+	                     break;
+	                 }
+	             }
 	             // 현재 이 방에 입장한 회원의 닉네임과 로그인 ID만
 	             // 멘션 대상으로 인정한다. 클라이언트가 대상 ID를 지정하지 않는다.
 	             Set<Integer> mentionedUserIds =
 	                     received.getMessageType() == MessageType.CHAT
 	                     ? mentionService.findTargets(
-	                             received.getMessage(),
+	                             filteredText,
 	                             new java.util.ArrayList<>(targetRoom.getUsers()))
 	                     : Set.of();
 
@@ -647,7 +703,7 @@ public class ServerThread extends Thread {
 	                         loggedInUser.getMemberId(),
 	                         null,
 	                         received.getMessageType(),
-	                         received.getMessage(),
+	                         filteredText,
 	                         mentionedUserIds);
 	             } catch (SQLException | IllegalArgumentException exception) {
 	                 System.err.println("메시지 저장 실패: "
@@ -664,7 +720,7 @@ public class ServerThread extends Thread {
 	            	            + savedMessageId + ","
 	            	            + encodeReplyField(loggedInUser.getId()) + ","
 	            	            + encodeReplyField(loggedInUser.getName()) + ","
-	            	            + encodeReplyField(received.getMessage());
+	            + encodeReplyField(filteredText);
 
 	            	    for (User roomUser :
 	            	            new java.util.ArrayList<>(targetRoom.getUsers())) {
@@ -680,7 +736,7 @@ public class ServerThread extends Thread {
 	            	            received.getMessageType(),
 	            	            targetRoom.getName(),
 	            	            loggedInUser.getName(),
-	            	            received.getMessage());
+                            filteredText);
 	            	    sendMessage(outgoing);
 	            	}
                 }
@@ -1302,9 +1358,11 @@ public class ServerThread extends Thread {
 
                 ChatReplyDao.ReplyTarget target = found.get();
 
+                String filteredReply = new ForbiddenWordService().filter(
+                        request.getRoomName(), request.getReplyText());
                 Set<Integer> mentionedUserIds =
                         mentionService.findTargets(
-                                request.getReplyText(),
+                                filteredReply,
                                 new java.util.ArrayList<>(room.getUsers()));
 
                 // 저장 시점에 같은 방·참여 여부를 DAO가 다시 검사한다.
@@ -1313,7 +1371,7 @@ public class ServerThread extends Thread {
                         request.getRoomName(),
                         loggedInUser.getMemberId(),
                         target.messageId(),
-                        request.getReplyText(),
+                        filteredReply,
                         mentionedUserIds);
 
                 String encodedRoom =
@@ -1336,7 +1394,7 @@ public class ServerThread extends Thread {
                         + encodeReplyField(loggedInUser.getName()) + ","
                         + encodeReplyField(target.senderName()) + ","
                         + encodeReplyField(target.preview()) + ","
-                        + encodeReplyField(request.getReplyText());
+                        + encodeReplyField(filteredReply);
 
                 for (User user :
                         new java.util.ArrayList<>(room.getUsers())) {
@@ -1360,6 +1418,11 @@ public class ServerThread extends Thread {
         return java.util.Base64.getEncoder().encodeToString(
                 value.getBytes(
                         java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static String decodeReplyField(String value) {
+        return new String(java.util.Base64.getDecoder().decode(value),
+                java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private void handleChatSearch(String message) {
@@ -1568,6 +1631,122 @@ public class ServerThread extends Thread {
     private boolean adminAllowed() throws SQLException {
         return loggedInUser != null
                 && new UserDao().isAdmin(loggedInUser.getMemberId());
+    }
+
+    private void sendAdminWords(String request) {
+        String[] fields = request.split(",", -1);
+        if (fields.length != 2 || !validRequestId(fields[0])) return;
+        String status = "OK";
+        try {
+            String roomName = decodeReplyField(fields[1]);
+            if (roomName.isBlank() || roomName.length() > 100) status = "INVALID";
+            else if (!adminAllowed()) status = "DENIED";
+            else if (chatService.getChatRoom(roomName) == null) status = "NOT_FOUND";
+            else {
+                for (String word : new RoomForbiddenWordDao().find(roomName)) {
+                    writeResponse(socket, DtoType.ADMIN_WORD_ITEM + ":"
+                            + fields[0] + "," + encodeReplyField(word));
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            status = "INVALID";
+        } catch (SQLException e) {
+            System.err.println("금칙어 목록 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_WORD_END + ":" + fields[0]
+                + "," + status);
+    }
+
+    private void changeAdminWord(String request, boolean add) {
+        String[] fields = request.split(",", -1);
+        if (fields.length != 3 || !validRequestId(fields[0])) return;
+        String status = "DENIED";
+        try {
+            String roomName = decodeReplyField(fields[1]);
+            String word = decodeReplyField(fields[2]).trim();
+            if (roomName.isBlank() || roomName.length() > 100
+                    || word.isBlank() || word.length() > 100
+                    || word.indexOf('\n') >= 0 || word.indexOf('\r') >= 0) {
+                status = "INVALID";
+            } else if (adminAllowed()) {
+                RoomForbiddenWordDao dao = new RoomForbiddenWordDao();
+                boolean changed = add ? dao.add(roomName, word)
+                        : dao.remove(roomName, word);
+                status = changed ? "OK" : "NOT_FOUND_OR_EXISTS";
+            }
+        } catch (IllegalArgumentException e) {
+            status = "INVALID";
+        } catch (SQLException e) {
+            System.err.println("금칙어 변경 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_WORD_RESULT + ":" + fields[0]
+                + "," + status);
+    }
+
+    private void sendAdminMessages(String request) {
+        String[] fields = request.split(",", -1);
+        if (fields.length != 2 || !validRequestId(fields[0])) return;
+        String status = "OK";
+        try {
+            String roomName = decodeReplyField(fields[1]);
+            if (roomName.isBlank() || roomName.length() > 100) {
+                status = "INVALID";
+            } else if (!adminAllowed()) {
+                status = "DENIED";
+            } else if (chatService.getChatRoom(roomName) == null) {
+                status = "NOT_FOUND";
+            } else {
+                for (AdminMessageDao.MessageRow row
+                        : new AdminMessageDao().findRecent(roomName)) {
+                    writeResponse(socket, DtoType.ADMIN_MESSAGE_ITEM + ":"
+                            + fields[0] + "," + row.id() + ","
+                            + encodeReplyField(row.sender()) + "," + row.type()
+                            + "," + encodeReplyField(row.preview()) + ","
+                            + row.sentAt());
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            status = "INVALID";
+        } catch (SQLException e) {
+            System.err.println("관리자 메시지 조회 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_MESSAGE_END + ":"
+                + fields[0] + "," + status);
+    }
+
+    private void deleteAdminMessage(String request) {
+        String[] fields = request.split(",", -1);
+        if (fields.length != 3 || !validRequestId(fields[0])) return;
+        String status = "DENIED";
+        String roomName = null;
+        long messageId = -1;
+        try {
+            roomName = decodeReplyField(fields[1]);
+            messageId = Long.parseLong(fields[2]);
+            if (roomName.isBlank() || roomName.length() > 100 || messageId <= 0) {
+                status = "INVALID";
+            } else if (adminAllowed()) {
+                status = new AdminMessageDao().delete(roomName, messageId)
+                        ? "OK" : "NOT_FOUND";
+            }
+        } catch (IllegalArgumentException e) {
+            status = "INVALID";
+        } catch (SQLException e) {
+            System.err.println("관리자 메시지 삭제 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_MESSAGE_DELETE_RESULT + ":"
+                + fields[0] + "," + status);
+        if (!"OK".equals(status)) return;
+        ChatRoom room = chatService.getChatRoom(roomName);
+        if (room == null) return;
+        for (User user : new java.util.ArrayList<>(room.getUsers())) {
+            writeResponse(user.getSocket(), DtoType.ADMIN_MESSAGE_DELETED + ":"
+                    + encodeReplyField(roomName) + "," + messageId);
+        }
     }
 
     private static boolean validRequestId(String value) {

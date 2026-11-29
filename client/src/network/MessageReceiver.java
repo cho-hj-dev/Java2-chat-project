@@ -112,6 +112,45 @@ public class MessageReceiver extends Thread {
     	        && type != DtoType.ACCOUNT_RECOVERY_RESULT) return;
 
         switch (type) {
+        case WHISPER_SENT: {
+            String[] fields = message.split(",", 3);
+            if (fields.length != 3) break;
+            ChatPanel panel = Application.chatPanelMap.get(decodeReplyField(fields[0]));
+            if (panel != null) panel.showSentWhisper(
+                    decodeReplyField(fields[1]), decodeReplyField(fields[2]));
+            break;
+        }
+        case ADMIN_WORD_ITEM: {
+            if (Application.adminFrame != null) Application.adminFrame.addWord(message);
+            break;
+        }
+        case ADMIN_WORD_END: {
+            if (Application.adminFrame != null) Application.adminFrame.finishWords(message);
+            break;
+        }
+        case ADMIN_WORD_RESULT: {
+            if (Application.adminFrame != null) Application.adminFrame.finishWordChange(message);
+            break;
+        }
+        case ADMIN_MESSAGE_ITEM: {
+            if (Application.adminFrame != null) Application.adminFrame.addMessage(message);
+            break;
+        }
+        case ADMIN_MESSAGE_END: {
+            if (Application.adminFrame != null) Application.adminFrame.finishMessages(message);
+            break;
+        }
+        case ADMIN_MESSAGE_DELETE_RESULT: {
+            if (Application.adminFrame != null) Application.adminFrame.finishDeleteMessage(message);
+            break;
+        }
+        case ADMIN_MESSAGE_DELETED: {
+            String[] fields = message.split(",", -1);
+            if (fields.length != 2) break;
+            ChatPanel panel = Application.chatPanelMap.get(decodeReplyField(fields[0]));
+            if (panel != null) panel.reloadHistory();
+            break;
+        }
 	        case ADMIN_ROOM_CLOSE_RESULT: {
 	            if (Application.adminFrame != null) {
 	                Application.adminFrame.finishClose(message);
