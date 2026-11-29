@@ -206,6 +206,21 @@ public class ChatService {
         }
     }
 
+    /** DB 삭제가 성공한 뒤에만 메모리 방 목록에서 제거한다. */
+    public synchronized ChatRoom forceCloseRoom(long roomId) {
+        ChatRoom room = chatDao.getChatRooms().stream()
+                .filter(candidate -> candidate.getRoomId() == roomId)
+                .findFirst().orElse(null);
+        if (room == null || roomId <= 0) return null;
+        try {
+            if (!persistenceDao.deleteRoom(roomId)) return null;
+            chatDao.getChatRooms().remove(room);
+            return room;
+        } catch (SQLException e) {
+            throw new IllegalStateException("채팅방 강제종료 DB 처리 실패", e);
+        }
+    }
+
     public List<User> getUsers() {
         return chatDao.getUsers();
     }

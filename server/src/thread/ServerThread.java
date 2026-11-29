@@ -53,6 +53,7 @@ import service.FileUploadSession;
 import dao.ImageGalleryDao;
 
 import dao.ChatReplyDao;
+import dao.AdminRoomDao;
 
 public class ServerThread extends Thread {
 
@@ -323,6 +324,18 @@ public class ServerThread extends Thread {
     private void processReceiveMessage(DtoType type, String message)
             throws UserNotFoundException, ChatRoomNotFoundException, ChatRoomExistException, IOException {
         switch (type) {
+	        case ADMIN_ROOM_CLOSE: {
+	            closeAdminRoom(message);
+	            break;
+	        }
+	        case ADMIN_ROOM_LIST: {
+	            sendAdminRooms(message);
+	            break;
+	        }
+	        case ADMIN_ROOM_MEMBERS: {
+	            sendAdminRoomMembers(message);
+	            break;
+	        }
 	        case ADMIN_ACCESS: {
 	            String status = "DENIED";
 	            if (loggedInUser != null && message.isEmpty()) {
@@ -1552,6 +1565,139 @@ public class ServerThread extends Thread {
         }
     }
     
+    private boolean adminAllowed() throws SQLException {
+        return loggedInUser != null
+                && new UserDao().isAdmin(loggedInUser.getMemberId());
+    }
+
+    private static boolean validRequestId(String value) {
+        try {
+            return java.util.UUID.fromString(value).toString().equals(value);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private void sendAdminRooms(String requestId) {
+        if (!validRequestId(requestId)) return;
+        String status = "OK";
+        try {
+            if (!adminAllowed()) {
+                status = "DENIED";
+            } else {
+                for (AdminRoomDao.RoomRow row : new AdminRoomDao().findRooms()) {
+                    int onlineCount = 0;
+                    synchronized (chatService) {
+                        for (ChatRoom room : chatService.getChatRooms()) {
+                            if (room.getRoomId() == row.id()) {
+                                onlineCount = room.getUsers().size();
+                                break;
+                            }
+                        }
+                    }
+                    writeResponse(socket, DtoType.ADMIN_ROOM_ITEM + ":"
+                            + requestId + "," + row.id() + ","
+                            + encodeReplyField(row.name()) + ","
+                            + row.type() + "," + row.createdAt() + ","
+                            + row.memberCount() + "," + onlineCount);
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("관리자 방 조회 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_ROOM_END + ":"
+                + requestId + "," + status);
+    }
+
+    private void sendAdminRoomMembers(String request) {
+        String[] values = request.split(",", -1);
+        if (values.length != 2 || !validRequestId(values[0])) return;
+        String requestId = values[0];
+        String status = "OK";
+        try {
+            long roomId = Long.parseLong(values[1]);
+            if (roomId <= 0) {
+                status = "INVALID";
+            } else if (!adminAllowed()) {
+                status = "DENIED";
+            } else {
+                ChatRoom room = null;
+                synchronized (chatService) {
+                    for (ChatRoom candidate : chatService.getChatRooms()) {
+                        if (candidate.getRoomId() == roomId) {
+                            room = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (room == null) {
+                    status = "NOT_FOUND";
+                } else {
+                    final ChatRoom selectedRoom = room;
+                    for (AdminRoomDao.MemberRow member
+                            : new AdminRoomDao().findMembers(roomId)) {
+                        boolean inRoom;
+                        synchronized (chatService) {
+                            inRoom = selectedRoom.getUsers().stream().anyMatch(
+                                    user -> user.getId().equals(member.loginId()));
+                        }
+                        writeResponse(socket, DtoType.ADMIN_ROOM_MEMBER_ITEM + ":"
+                                + requestId + "," + roomId + ","
+                                + encodeReplyField(member.loginId()) + ","
+                                + encodeReplyField(member.nickname()) + ","
+                                + member.joinedAt() + "," + inRoom);
+                    }
+                }
+            }
+        } catch (NumberFormatException e) {
+            status = "INVALID";
+        } catch (SQLException e) {
+            System.err.println("관리자 참여자 조회 DB 오류 코드: " + e.getErrorCode());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_ROOM_MEMBER_END + ":"
+                + requestId + "," + status);
+    }
+
+    private void closeAdminRoom(String request) {
+        String[] values = request.split(",", -1);
+        if (values.length != 2 || !validRequestId(values[0])) return;
+        String requestId = values[0];
+        String status = "DENIED";
+        ChatRoom closed = null;
+        try {
+            long roomId = Long.parseLong(values[1]);
+            if (roomId <= 0) {
+                status = "INVALID";
+            } else if (adminAllowed()) {
+                closed = chatService.forceCloseRoom(roomId);
+                status = closed == null ? "NOT_FOUND" : "OK";
+            }
+        } catch (NumberFormatException e) {
+            status = "INVALID";
+        } catch (SQLException | IllegalStateException e) {
+            System.err.println("채팅방 강제종료 실패: "
+                    + e.getClass().getSimpleName());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_ROOM_CLOSE_RESULT + ":"
+                + requestId + "," + status);
+        if (closed == null) return;
+
+        List<User> onlineUsers;
+        synchronized (chatService) {
+            onlineUsers = new java.util.ArrayList<>(chatService.getUsers());
+        }
+        for (User user : onlineUsers) {
+            if (closed.hasMember(user.getMemberId())) {
+                writeResponse(user.getSocket(), DtoType.ADMIN_ROOM_CLOSED + ":"
+                        + encodeReplyField(closed.getName()));
+            }
+        }
+        sendMessage(new ChatRoomListResponse(chatService.getChatRooms()));
+    }
+
     private void sendPublicProfile(String request) {
         String[] values = request.split(",", -1);
         if (values.length != 2 || request.length() > 128) return;

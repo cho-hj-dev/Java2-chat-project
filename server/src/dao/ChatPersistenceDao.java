@@ -194,6 +194,19 @@ public class ChatPersistenceDao {
         }
     }
 
+    /** 방과 FK로 연결된 참여자·대화 기록을 함께 삭제한다. */
+    public boolean deleteRoom(long roomId) throws SQLException {
+        String sql = """
+                DELETE FROM chat_rooms
+                WHERE room_id = ? AND room_name <> 'Lobby'
+                """;
+        try (Connection connection = DBConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, roomId);
+            return statement.executeUpdate() == 1;
+        }
+    }
+
     private void insertMember(
             Connection connection, long roomId, int userId)
             throws SQLException {

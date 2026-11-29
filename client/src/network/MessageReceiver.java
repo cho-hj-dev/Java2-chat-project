@@ -112,6 +112,49 @@ public class MessageReceiver extends Thread {
     	        && type != DtoType.ACCOUNT_RECOVERY_RESULT) return;
 
         switch (type) {
+	        case ADMIN_ROOM_CLOSE_RESULT: {
+	            if (Application.adminFrame != null) {
+	                Application.adminFrame.finishClose(message);
+	            }
+	            break;
+	        }
+	        case ADMIN_ROOM_CLOSED: {
+	            String roomName = decodeReplyField(message);
+	            ChatPanel panel = Application.chatPanelMap.remove(roomName);
+	            Application.chatRoomUserListPanelMap.remove(roomName);
+	            if (panel != null && panel.getFrame() instanceof ChatFrame chatFrame) {
+	                chatFrame.dispose();
+	            }
+	            Application.chatRooms.removeIf(room -> roomName.equals(room.getName()));
+	            LobbyFrame.chatRoomListPanel.paintChatRoomList();
+	            JOptionPane.showMessageDialog(Application.lobbyFrame,
+	                    "관리자가 [" + roomName + "] 채팅방을 강제 종료했습니다.");
+	            break;
+	        }
+	        case ADMIN_ROOM_ITEM: {
+	            if (Application.adminFrame != null) {
+	                Application.adminFrame.addRoom(message);
+	            }
+	            break;
+	        }
+	        case ADMIN_ROOM_END: {
+	            if (Application.adminFrame != null) {
+	                Application.adminFrame.finishRooms(message);
+	            }
+	            break;
+	        }
+	        case ADMIN_ROOM_MEMBER_ITEM: {
+	            if (Application.adminFrame != null) {
+	                Application.adminFrame.addMember(message);
+	            }
+	            break;
+	        }
+	        case ADMIN_ROOM_MEMBER_END: {
+	            if (Application.adminFrame != null) {
+	                Application.adminFrame.finishMembers(message);
+	            }
+	            break;
+	        }
 	        case ADMIN_ACCESS_RESULT: {
 	            if ("OK".equals(message)) {
 	                if (Application.adminFrame == null

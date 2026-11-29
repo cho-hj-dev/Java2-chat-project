@@ -25,6 +25,9 @@ public class MessageSender {
             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true);
 
             switch (type) {
+            case ADMIN_ROOM_LIST, ADMIN_ROOM_MEMBERS, ADMIN_ROOM_CLOSE:
+	                writer.println(dto);
+	                break;
 	            case ADMIN_ACCESS:
 	                writer.println((AdminAccessRequest) dto);
 	                break;
