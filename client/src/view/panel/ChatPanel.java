@@ -203,7 +203,7 @@ public class ChatPanel extends JPanel implements ActionListener {
         cancelReplyBtn.addActionListener(event -> clearReplyTarget());
         add(cancelReplyBtn);
 
-        // 화살표에 기록된 message_id를 클릭해 답장 대상을 선택한다.
+        // 메시지 앞의 답장 표시를 클릭해 원문을 선택한다.
         chatPane.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
@@ -760,6 +760,7 @@ public class ChatPanel extends JPanel implements ActionListener {
         attributes.addAttribute(REPLY_SENDER_ATTRIBUTE, senderName);
         attributes.addAttribute(REPLY_TEXT_ATTRIBUTE, originalText);
         StyleConstants.setBold(attributes, true);
+        StyleConstants.setUnderline(attributes, true);
         return attributes;
     }
 
@@ -767,10 +768,8 @@ public class ChatPanel extends JPanel implements ActionListener {
             long messageId, String senderName, String originalText) {
         try {
             StyledDocument document = chatPane.getStyledDocument();
-            document.insertString(document.getLength(), " ↩",
+            document.insertString(document.getLength(), "↩ ",
                     replyAttributes(messageId, senderName, originalText));
-            document.insertString(document.getLength(), "\n", null);
-            chatPane.setCaretPosition(document.getLength());
         } catch (BadLocationException exception) {
             throw new IllegalStateException("답장 화살표 표시 실패", exception);
         }
@@ -798,10 +797,10 @@ public class ChatPanel extends JPanel implements ActionListener {
         int start = chatPane.getStyledDocument().getLength();
         boolean mine = Application.me != null
                 && Application.me.getId().equals(senderLoginId);
-        appendText(mine
-                ? "내가 보낸 메시지: " + text
-                : "[" + senderName + "] 님이 보낸 메시지: " + text);
         appendReplyArrow(messageId, mine ? "나" : senderName, text);
+        appendText(mine
+                ? "내가 보낸 메시지: " + text + "\n"
+                : "[" + senderName + "] 님이 보낸 메시지: " + text + "\n");
         if (mentionedMe) {
             applyMentionHighlight(start,
                     chatPane.getStyledDocument().getLength() - start);
@@ -818,10 +817,10 @@ public class ChatPanel extends JPanel implements ActionListener {
                 && Application.me.getName().equals(senderName);
         appendText("↳ " + originalSender + ": "
                 + oneLine(originalPreview) + "\n");
-        appendText(mine
-                ? "내가 보낸 답장: " + replyText
-                : "[" + senderName + "] 님의 답장: " + replyText);
         appendReplyArrow(messageId, mine ? "나" : senderName, replyText);
+        appendText(mine
+                ? "내가 보낸 답장: " + replyText + "\n"
+                : "[" + senderName + "] 님의 답장: " + replyText + "\n");
         if (mentionedMe) {
             applyMentionHighlight(start,
                     chatPane.getStyledDocument().getLength() - start);
@@ -966,12 +965,11 @@ public class ChatPanel extends JPanel implements ActionListener {
                 try {
                     StyledDocument document = chatPane.getStyledDocument();
                     // 이전 기록은 문서 앞에 넣으므로 뒤에서부터 삽입한다.
-                    document.insertString(0, "\n", null);
-                    document.insertString(0, " ↩",
+                    document.insertString(0, line + "\n", null);
+                    document.insertString(0, "↩ ",
                             replyAttributes(item.messageId(),
                                     mine ? "나" : item.senderName(),
                                     item.content()));
-                    document.insertString(0, line, null);
                 } catch (BadLocationException exception) {
                     throw new IllegalStateException(
                             "답장 화살표 표시 실패", exception);
