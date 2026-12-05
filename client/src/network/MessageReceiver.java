@@ -95,6 +95,7 @@ public class MessageReceiver extends Thread {
                 }
                 if (Application.signupFrame != null) {
                     Application.signupFrame.showSignupResult("ERROR");
+                    Application.signupFrame.addressSearchConnectionFailed();
                 }
                 
                 // 수신 연결이 끝나면 남아 있는 채팅 화면에서도 전송을 막는다.
@@ -110,6 +111,7 @@ public class MessageReceiver extends Thread {
     	        && type != DtoType.CHECK_ID
                 && type != DtoType.CHECK_NICKNAME
                 && type != DtoType.SIGNUP
+                && type != DtoType.ADDRESS_SEARCH_RESULT
     	        && type != DtoType.EMAIL_CODE_RESULT
     	        && type != DtoType.ACCOUNT_RECOVERY_RESULT) return;
 
@@ -519,6 +521,12 @@ public class MessageReceiver extends Thread {
             case SIGNUP: {
                 SignupFrame frame = Application.signupFrame;
                 if (frame != null) frame.showSignupResult(message);
+                break;
+            }
+
+            case ADDRESS_SEARCH_RESULT: {
+                SignupFrame frame = Application.signupFrame;
+                if (frame != null) frame.showAddressSearchResult(message);
                 break;
             }
             

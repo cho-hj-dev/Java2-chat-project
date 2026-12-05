@@ -40,6 +40,7 @@ import service.SignupEmailService;
 import java.sql.Connection;
 
 import service.WeatherService;
+import service.AddressSearchService;
 import service.MentionService;
 
 import service.ScheduleService;
@@ -87,6 +88,8 @@ public class ServerThread extends Thread {
     //(7주차) 모든 접속 스레드가 같은 날씨 결과를 사용해야 10분 캐시가 작동한다.
     private static final WeatherService WEATHER_SERVICE =
             new WeatherService();
+    private static final AddressSearchService ADDRESS_SEARCH_SERVICE =
+            new AddressSearchService();
     
     private final ChatReplyDao chatReplyDao = new ChatReplyDao();
 
@@ -114,6 +117,7 @@ public class ServerThread extends Thread {
                         && type != DtoType.SIGNUP 
                         && type != DtoType.CHECK_ID
                         && type != DtoType.CHECK_NICKNAME
+                        && type != DtoType.ADDRESS_SEARCH
                         && type != DtoType.PROFILE_GET
                         && type != DtoType.PROFILE_UPDATE
                         && type != DtoType.EMAIL_CODE
@@ -528,6 +532,44 @@ public class ServerThread extends Thread {
 	        }
 	        
         
+            case ADDRESS_SEARCH: {
+                long requestId = 0;
+                String status = "ERROR";
+                int total = 0;
+                List<AddressSearchService.Address> addresses = List.of();
+                try {
+                    String[] parts = message.split(",", 3);
+                    if (parts.length != 3) throw new IllegalArgumentException();
+                    requestId = Long.parseLong(parts[0]);
+                    int page = Integer.parseInt(parts[1]);
+                    String keyword = new String(java.util.Base64.getDecoder().decode(parts[2]),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    AddressSearchService.Result result =
+                            ADDRESS_SEARCH_SERVICE.search(keyword, page);
+                    total = result.totalCount();
+                    addresses = result.addresses();
+                    status = "OK";
+                } catch (IllegalStateException e) {
+                    status = "NO_KEY";
+                } catch (IllegalArgumentException e) {
+                    status = "INVALID";
+                } catch (Exception e) {
+                    System.err.println("주소 검색 실패: "
+                            + e.getClass().getSimpleName());
+                }
+                StringBuilder reply = new StringBuilder("ADDRESS_SEARCH_RESULT:")
+                        .append(requestId).append(',').append(status)
+                        .append(',').append(total);
+                for (AddressSearchService.Address address : addresses) {
+                    reply.append(',').append(address.zipNo()).append(',')
+                            .append(java.util.Base64.getEncoder().encodeToString(
+                                    address.roadAddress().getBytes(
+                                            java.nio.charset.StandardCharsets.UTF_8)));
+                }
+                new PrintWriter(socket.getOutputStream(), true).println(reply);
+                break;
+            }
+
             case CHECK_NICKNAME: {
                 String nickname = "";
                 String status;

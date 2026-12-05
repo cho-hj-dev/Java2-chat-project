@@ -68,6 +68,7 @@ public enum DtoType {
 	
 	EMAIL_CODE,
 	EMAIL_CODE_RESULT,
+	ADDRESS_SEARCH, ADDRESS_SEARCH_RESULT,
 	
 	PROFILE_GET, // 내 프로필 조회 요청
 	PROFILE_RESULT, // 프로필 조회 결과 응답
