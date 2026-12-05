@@ -113,6 +113,7 @@ public class ServerThread extends Thread {
                 if (loggedInUser == null && type != DtoType.LOGIN
                         && type != DtoType.SIGNUP 
                         && type != DtoType.CHECK_ID
+                        && type != DtoType.CHECK_NICKNAME
                         && type != DtoType.PROFILE_GET
                         && type != DtoType.PROFILE_UPDATE
                         && type != DtoType.EMAIL_CODE
@@ -527,6 +528,31 @@ public class ServerThread extends Thread {
 	        }
 	        
         
+            case CHECK_NICKNAME: {
+                String nickname = "";
+                String status;
+                try {
+                    nickname = new String(java.util.Base64.getDecoder().decode(message),
+                            java.nio.charset.StandardCharsets.UTF_8).trim();
+                    if (!nickname.matches("[^,:\\p{Cntrl}]{1,50}")) {
+                        status = "INVALID";
+                    } else {
+                        status = new UserDao().nicknameExists(nickname)
+                                ? "DUPLICATE" : "AVAILABLE";
+                    }
+                } catch (IllegalArgumentException e) {
+                    nickname = "";
+                    status = "INVALID";
+                } catch (SQLException e) {
+                    status = "ERROR";
+                }
+                String encoded = java.util.Base64.getEncoder().encodeToString(
+                        nickname.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                new PrintWriter(socket.getOutputStream(), true).println(
+                        "CHECK_NICKNAME:" + encoded + "," + status);
+                break;
+            }
+
 	        case SIGNUP: {
 	            SignupResponse.Status status = registerMember(message);
 	            PrintWriter signupWriter =

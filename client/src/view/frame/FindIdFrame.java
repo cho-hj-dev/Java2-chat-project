@@ -204,7 +204,7 @@ public class FindIdFrame extends JFrame {
                 resultLabel.setText("아이디 찾기 완료");
                 verifyButton.setEnabled(false);
                 JOptionPane.showMessageDialog(
-                        this, "가입한 아이디: " + loginId);
+                        this, "가입한 아이디:\n" + loginId);
                 break;
             }
             case "NO_ACCOUNT":

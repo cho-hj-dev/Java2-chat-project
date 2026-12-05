@@ -8,6 +8,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import app.Application;
 import dto.request.CheckIdRequest;
+import dto.request.CheckNicknameRequest;
 import dto.request.SignupRequest;
 import dto.request.EmailCodeRequest;
 import util.ProfileImages;
@@ -24,7 +25,9 @@ public class SignupFrame extends JFrame {
     private final JLabel idResult = new JLabel("아이디 중복확인 필요");
     private final JLabel passwordResult = new JLabel("");
     private final JLabel confirmResult = new JLabel("");
+    private final JLabel nicknameResult = new JLabel("닉네임 중복확인 필요");
     private final JButton checkIdButton = new JButton("중복확인");
+    private final JButton checkNicknameButton = new JButton("중복확인");
     private final JButton signupButton = new JButton("가입");
     private final JButton backButton = new JButton("돌아가기");
 
@@ -37,6 +40,7 @@ public class SignupFrame extends JFrame {
     private String profileImage = "";
     private boolean imageLoading;
     private String checkedLoginId;
+    private String checkedNickname;
     private boolean signupPending;
     
     private final JTextField emailField = new JTextField();
@@ -59,22 +63,27 @@ public class SignupFrame extends JFrame {
         setLocationRelativeTo(loginFrame);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
-        addRow("아이디", idField, 35);
-        addRow("비밀번호", passwordField, 125);
-        addRow("비밀번호 확인", confirmField, 185);
-        addRow("닉네임", nicknameField, 245);
+        addRow("아이디", idField, 35, true);
+        addRow("비밀번호", passwordField, 125, true);
+        addRow("비밀번호 확인", confirmField, 185, true);
+        addRow("닉네임", nicknameField, 245, true);
         addRow("우편번호", postalCodeField, 305);
         addRow("기본주소", addressField, 365);
         addRow("상세주소", addressDetailField, 425);
-        addRow("이메일", emailField, 485);
-        addRow("인증번호", emailCodeField, 545);
+        addRow("이메일", emailField, 485, true);
+        addRow("인증번호", emailCodeField, 545, true);
+
+        JLabel requiredNote = new JLabel("* 필수 입력 항목");
+        requiredNote.setBounds(550, 305, 190, 25);
+        requiredNote.setForeground(java.awt.Color.RED.darker());
+        add(requiredNote);
 
         emailField.setBounds(190, 485, 190, 35);
-        sendEmailCodeButton.setBounds(390, 485, 105, 35);
+        sendEmailCodeButton.setBounds(390, 485, 145, 35);
         add(sendEmailCodeButton);
 
         emailCodeField.setBounds(190, 545, 190, 35);
-        verifyEmailCodeButton.setBounds(390, 545, 105, 35);
+        verifyEmailCodeButton.setBounds(390, 545, 145, 35);
         add(verifyEmailCodeButton);
 
         emailResult.setBounds(190, 575, 305, 25);
@@ -104,7 +113,7 @@ public class SignupFrame extends JFrame {
         });
 
         updateEmailButtons();
-        passwordResult.setBounds(190, 160, 305, 25);
+        passwordResult.setBounds(190, 160, 350, 25);
         add(passwordResult);
         confirmResult.setBounds(190, 220, 305, 25);
         add(confirmResult);
@@ -113,6 +122,11 @@ public class SignupFrame extends JFrame {
         add(checkIdButton);
         idResult.setBounds(190, 75, 305, 30);
         add(idResult);
+        nicknameField.setBounds(190, 245, 190, 35);
+        checkNicknameButton.setBounds(390, 245, 105, 35);
+        add(checkNicknameButton);
+        nicknameResult.setBounds(190, 280, 345, 25);
+        add(nicknameResult);
         signupButton.setBounds(190, 610, 140, 40);
         add(signupButton);
         backButton.setBounds(345, 610, 150, 40);
@@ -153,7 +167,19 @@ public class SignupFrame extends JFrame {
             public void changedUpdate(DocumentEvent e) { resetResult(); }
         });
 
+        nicknameField.getDocument().addDocumentListener(new DocumentListener() {
+            private void resetResult() {
+                checkedNickname = null;
+                nicknameResult.setText("닉네임 중복확인 필요");
+                checkNicknameButton.setEnabled(!signupPending);
+            }
+            public void insertUpdate(DocumentEvent e) { resetResult(); }
+            public void removeUpdate(DocumentEvent e) { resetResult(); }
+            public void changedUpdate(DocumentEvent e) { resetResult(); }
+        });
+
         checkIdButton.addActionListener(e -> checkId());
+        checkNicknameButton.addActionListener(e -> checkNickname());
         sendEmailCodeButton.addActionListener(e -> sendEmailCode());
         verifyEmailCodeButton.addActionListener(e -> verifyEmailCode());
         signupButton.addActionListener(e -> submitSignup());
@@ -369,15 +395,38 @@ public class SignupFrame extends JFrame {
         updateSignupButton();
     }
 
+    private void checkNickname() {
+        String nickname = nicknameField.getText().trim();
+        checkedNickname = null;
+        if (!nickname.matches("[^,:\\p{Cntrl}]{1,50}")) {
+            nicknameResult.setText("닉네임은 1~50자, 쉼표·콜론 없이 입력하세요.");
+            return;
+        }
+        nicknameResult.setText("확인 중...");
+        checkNicknameButton.setEnabled(false);
+        if (Application.sender == null
+                || !Application.sender.sendMessage(new CheckNicknameRequest(nickname))) {
+            checkNicknameButton.setEnabled(true);
+            nicknameResult.setText("전송 실패: 서버 연결을 확인하세요.");
+        }
+    }
+
+    public void showCheckNicknameResult(String nickname, String status) {
+        if (!isDisplayable() || signupPending
+                || !nicknameField.getText().trim().equals(nickname)) return;
+        checkedNickname = "AVAILABLE".equals(status) ? nickname : null;
+        checkNicknameButton.setEnabled(true);
+        nicknameResult.setText(switch (status) {
+            case "AVAILABLE" -> "사용 가능한 닉네임입니다.";
+            case "DUPLICATE" -> "이미 사용 중인 닉네임입니다.";
+            case "INVALID" -> "닉네임 형식을 확인하세요.";
+            default -> "확인에 실패했습니다. 다시 시도하세요.";
+        });
+    }
+
     private void updateSignupButton() {
-        signupButton.setEnabled(
-                !signupPending
-                && !imageLoading
-                && checkedLoginId != null
-                && checkedLoginId.equals(idField.getText().trim())
-                && verifiedEmail != null
-                && verifiedEmail.equals(emailField.getText().trim())
-        );
+        // 누락된 필수 항목을 누른 뒤 안내받을 수 있도록 항상 클릭 가능하게 둔다.
+        signupButton.setEnabled(!signupPending && !imageLoading);
     }
 
     private void setSignupPending(boolean pending) {
@@ -390,6 +439,7 @@ public class SignupFrame extends JFrame {
         addressField.setEditable(!pending);
         addressDetailField.setEditable(!pending);
         checkIdButton.setEnabled(!pending);
+        checkNicknameButton.setEnabled(!pending);
         backButton.setEnabled(!pending);
         photoButton.setEnabled(!pending && !imageLoading);
         removePhotoButton.setEnabled(!pending && !imageLoading && !profileImage.isEmpty());
@@ -405,15 +455,22 @@ public class SignupFrame extends JFrame {
     private void submitSignup() {
         if (signupPending || imageLoading) return;
         String loginId = idField.getText().trim();
+        String password = new String(passwordField.getPassword());
+        String confirm = new String(confirmField.getPassword());
+        String nickname = nicknameField.getText().trim();
+        String email = emailField.getText().trim();
+        String emailCode = emailCodeField.getText().trim();
+        if (loginId.isEmpty() || password.isEmpty() || confirm.isEmpty()
+                || nickname.isEmpty() || email.isEmpty() || emailCode.isEmpty()) {
+            showError("* 표시된 필수 항목을 모두 입력하세요.");
+            return;
+        }
         if (checkedLoginId == null || !checkedLoginId.equals(loginId)) {
             showError("아이디 중복확인을 먼저 진행하세요.");
             return;
         }
-        String password = new String(passwordField.getPassword());
-        String confirm = new String(confirmField.getPassword());
-        String nickname = nicknameField.getText().trim();
         if (!PASSWORD_PATTERN.matcher(password).matches()) {
-            showError("비밀번호는 공백 없이 8~20자이며, 영문·숫자·특수문자를 포함해야 합니다.");
+            showError("비밀번호는 공백 없이 8~20자로, 영문·숫자·특수문자를 각각 포함해 입력하세요.");
             return;
         }
         if (!password.equals(confirm)) {
@@ -422,6 +479,10 @@ public class SignupFrame extends JFrame {
         }
         if (!nickname.matches("[^,:\\p{Cntrl}]{1,50}")) {
             showError("닉네임은 1~50자로 입력하세요. 쉼표, 콜론, 제어 문자는 사용할 수 없습니다.");
+            return;
+        }
+        if (!nickname.equals(checkedNickname)) {
+            showError("닉네임 중복확인을 먼저 진행하세요.");
             return;
         }
         String postalCode = postalCodeField.getText().trim();
@@ -438,9 +499,6 @@ public class SignupFrame extends JFrame {
             return;
         }
         
-        String email = emailField.getText().trim();
-        String emailCode = emailCodeField.getText().trim();
-
         if (verifiedEmail == null
                 || !verifiedEmail.equals(email)
                 || emailVerificationId <= 0
@@ -475,6 +533,10 @@ public class SignupFrame extends JFrame {
             checkedLoginId = null;
             idResult.setText("이미 사용 중인 아이디입니다.");
         }
+        if ("DUPLICATE_NICKNAME".equals(status)) {
+            checkedNickname = null;
+            nicknameResult.setText("이미 사용 중인 닉네임입니다.");
+        }
         setSignupPending(false);
         String message = switch (status) {
             case "DUPLICATE_ID" -> "이미 등록된 아이디입니다. 다른 아이디로 중복확인하세요.";
@@ -497,16 +559,8 @@ public class SignupFrame extends JFrame {
         String confirm = new String(confirmField.getPassword());
         if (password.isEmpty()) {
             passwordResult.setText("");
-        } else if (password.length() < 8 || password.length() > 20) {
-            passwordResult.setText("비밀번호는 8~20자로 입력하세요.");
-        } else if (!password.matches(".*[A-Za-z].*")) {
-            passwordResult.setText("영문을 1자 이상 포함하세요.");
-        } else if (!password.matches(".*[0-9].*")) {
-            passwordResult.setText("숫자를 1자 이상 포함하세요.");
-        } else if (!password.matches(".*[^A-Za-z0-9\\s].*")) {
-            passwordResult.setText("특수문자를 1자 이상 포함하세요.");
         } else if (!PASSWORD_PATTERN.matcher(password).matches()) {
-            passwordResult.setText("공백은 사용할 수 없습니다.");
+            passwordResult.setText("8~20자·영문·숫자·특수문자 필수(공백 불가)");
         } else {
             passwordResult.setText("사용 가능한 비밀번호입니다.");
         }
@@ -516,7 +570,12 @@ public class SignupFrame extends JFrame {
     }
 
     private void addRow(String text, JComponent field, int y) {
-        JLabel label = new JLabel(text);
+        addRow(text, field, y, false);
+    }
+
+    private void addRow(String text, JComponent field, int y, boolean required) {
+        JLabel label = new JLabel(required
+                ? "<html>" + text + " <font color='red'>*</font></html>" : text);
         label.setBounds(45, y, 135, 35);
         add(label);
         field.setBounds(190, y, 305, 35);
