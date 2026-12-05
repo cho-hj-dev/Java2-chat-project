@@ -19,6 +19,8 @@ import java.util.Map;
 
 public class Application {
 
+    public static final String APP_NAME = "JavaTalk";
+
     public static Socket socket;
 
     public static MessageSender sender;

@@ -14,7 +14,7 @@ public record ChatAppearance(
     private static final String FONT_FAMILY_KEY = "fontFamily";
     private static final String FONT_SIZE_KEY = "fontSize";
 
-    private static final int DEFAULT_FONT_SIZE = 12;
+    private static final int DEFAULT_FONT_SIZE = 13;
 
     public ChatAppearance {
         if (backgroundColor == null
@@ -33,9 +33,9 @@ public record ChatAppearance(
                     Preferences.userNodeForPackage(ChatAppearance.class);
 
             int rgb = preferences.getInt(
-                    BACKGROUND_KEY, Color.WHITE.getRGB());
+                    BACKGROUND_KEY, new Color(251, 252, 255).getRGB());
             String family = preferences.get(
-                    FONT_FAMILY_KEY, Font.DIALOG);
+                    FONT_FAMILY_KEY, "맑은 고딕");
             int size = preferences.getInt(
                     FONT_SIZE_KEY, DEFAULT_FONT_SIZE);
 
@@ -73,6 +73,6 @@ public record ChatAppearance(
 
     public static ChatAppearance defaults() {
         return new ChatAppearance(
-                Color.WHITE, Font.DIALOG, DEFAULT_FONT_SIZE);
+                new Color(251, 252, 255), "맑은 고딕", DEFAULT_FONT_SIZE);
     }
 }

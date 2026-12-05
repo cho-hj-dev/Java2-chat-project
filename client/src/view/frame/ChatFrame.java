@@ -7,6 +7,7 @@ import domain.RoomType;
 import view.panel.ChatPanel;
 import view.panel.ChatRoomUserListPanel;
 import view.panel.MenuPanel;
+import view.style.MessengerTheme;
 
 import javax.swing.*;
 import java.awt.event.WindowEvent;
@@ -32,6 +33,7 @@ public class ChatFrame extends JFrame implements WindowListener {
 
         setLayout(null);
         setSize(830, 550);
+        getContentPane().setBackground(MessengerTheme.BACKGROUND);
 
         this.chatRoomName = chatRoomName;
         chatPanel = new ChatPanel(this, chatRoomName);
