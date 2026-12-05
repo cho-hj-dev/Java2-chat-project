@@ -358,24 +358,38 @@ public class SignupFrame extends JFrame {
         photoButton.setEnabled(false);
         removePhotoButton.setEnabled(false);
         updateSignupButton();
-        new SwingWorker<ProfileImages.PreparedPhoto, Void>() {
-            protected ProfileImages.PreparedPhoto doInBackground() throws Exception {
-                return ProfileImages.prepare(selected);
+        new SwingWorker<java.awt.image.BufferedImage, Void>() {
+            protected java.awt.image.BufferedImage doInBackground() throws Exception {
+                return ProfileImages.read(selected);
             }
             protected void done() {
-                imageLoading = false;
-                if (!isDisplayable()) return;
                 try {
-                    ProfileImages.PreparedPhoto photo = get();
-                    profileImage = photo.encoded();
-                    photoPreview.setText("");
-                    photoPreview.setIcon(new ImageIcon(photo.preview()));
+                    java.awt.image.BufferedImage source = get();
+                    try {
+                        if (isDisplayable()) {
+                            ProfileImages.PreparedPhoto photo =
+                                    ProfilePhotoEditorDialog.edit(SignupFrame.this, source);
+                            if (photo != null) {
+                                profileImage = photo.encoded();
+                                photoPreview.setText("");
+                                photoPreview.setIcon(new ImageIcon(photo.preview()));
+                            }
+                        }
+                    } finally {
+                        source.flush();
+                    }
                 } catch (Exception e) {
-                    showError("사진을 읽을 수 없습니다. 5MB, 2천만 화소 이하의 PNG/JPG를 선택하세요.");
+                    if (isDisplayable()) {
+                        showError("사진을 읽을 수 없습니다. 5MB, 2천만 화소 이하의 PNG/JPG를 선택하세요.");
+                    }
+                } finally {
+                    imageLoading = false;
+                    if (isDisplayable()) {
+                        photoButton.setEnabled(!signupPending);
+                        removePhotoButton.setEnabled(!signupPending && !profileImage.isEmpty());
+                        updateSignupButton();
+                    }
                 }
-                photoButton.setEnabled(!signupPending);
-                removePhotoButton.setEnabled(!signupPending && !profileImage.isEmpty());
-                updateSignupButton();
             }
         }.execute();
     }

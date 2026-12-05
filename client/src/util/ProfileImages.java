@@ -14,10 +14,11 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 
 public final class ProfileImages {
+    public static final int PHOTO_SIZE = 200;
     public record PreparedPhoto(BufferedImage preview, String encoded) {}
     private ProfileImages() {}
 
-    public static PreparedPhoto prepare(Path file) throws IOException {
+    public static BufferedImage read(Path file) throws IOException {
         if (!Files.isRegularFile(file) || Files.size(file) > 5L * 1024 * 1024) {
             throw new IOException("5MB 이하의 PNG 또는 JPG 파일을 선택하세요.");
         }
@@ -43,22 +44,61 @@ public final class ProfileImages {
             }
         }
         if (source == null) throw new IOException("이미지를 읽을 수 없습니다.");
-        BufferedImage result = new BufferedImage(200, 200, BufferedImage.TYPE_INT_RGB);
+        return source;
+    }
+
+    public static double scale(BufferedImage source, double zoom) {
+        return Math.max((double) PHOTO_SIZE / source.getWidth(),
+                (double) PHOTO_SIZE / source.getHeight()) * zoom;
+    }
+
+    public static int scaledWidth(BufferedImage source, double zoom) {
+        return (int) Math.ceil(source.getWidth() * scale(source, zoom));
+    }
+
+    public static int scaledHeight(BufferedImage source, double zoom) {
+        return (int) Math.ceil(source.getHeight() * scale(source, zoom));
+    }
+
+    public static void draw(Graphics2D g, BufferedImage source,
+            double zoom, double left, double top) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.drawImage(source, (int) Math.round(left), (int) Math.round(top),
+                scaledWidth(source, zoom), scaledHeight(source, zoom), null);
+    }
+
+    public static PreparedPhoto prepare(BufferedImage source,
+            double zoom, double left, double top) throws IOException {
+        if (source == null || !Double.isFinite(zoom) || zoom < 1 || zoom > 3
+                || !Double.isFinite(left) || !Double.isFinite(top)) {
+            throw new IllegalArgumentException("사진 조정값이 올바르지 않습니다.");
+        }
+        left = Math.min(0, Math.max(PHOTO_SIZE - scaledWidth(source, zoom), left));
+        top = Math.min(0, Math.max(PHOTO_SIZE - scaledHeight(source, zoom), top));
+        BufferedImage result = new BufferedImage(
+                PHOTO_SIZE, PHOTO_SIZE, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = result.createGraphics();
         try {
             g.setColor(Color.WHITE);
-            g.fillRect(0, 0, 200, 200);
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            int side = Math.min(source.getWidth(), source.getHeight());
-            int x = (source.getWidth() - side) / 2, y = (source.getHeight() - side) / 2;
-            g.drawImage(source, 0, 0, 200, 200, x, y, x + side, y + side, null);
+            g.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+            draw(g, source, zoom, left, top);
         } finally {
             g.dispose();
-            source.flush();
         }
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         if (!ImageIO.write(result, "png", output)) throw new IOException("PNG 변환 실패");
         return new PreparedPhoto(result, Base64.getEncoder().encodeToString(output.toByteArray()));
+    }
+
+    public static PreparedPhoto prepare(Path file) throws IOException {
+        BufferedImage source = read(file);
+        try {
+            return prepare(source, 1,
+                    (PHOTO_SIZE - scaledWidth(source, 1)) / 2.0,
+                    (PHOTO_SIZE - scaledHeight(source, 1)) / 2.0);
+        } finally {
+            source.flush();
+        }
     }
 }
