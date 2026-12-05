@@ -9,6 +9,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import view.style.MessengerTheme;
 
 public class ChatRoomListPanel extends JPanel {
 
@@ -18,14 +19,18 @@ public class ChatRoomListPanel extends JPanel {
 
     public ChatRoomListPanel(JFrame frame) {
         setLayout(null);
+        MessengerTheme.panel(this);
+        MessengerTheme.title(label);
+        labelPanel.setBackground(MessengerTheme.SURFACE);
 
         label.setBounds(0, 0, 400, 50);
         add(label);
 
         labelPanel.setSize(400, 200);
-        labelPanel.setLayout(new GridLayout(30, 1));
+        labelPanel.setLayout(new BoxLayout(labelPanel, BoxLayout.Y_AXIS));
 
         JScrollPane scrPane = new JScrollPane(labelPanel);
+        MessengerTheme.scroll(scrPane);
         scrPane.setBounds(0, 50, 400, 200);
         add(scrPane);
 
@@ -38,9 +43,7 @@ public class ChatRoomListPanel extends JPanel {
         labelPanel.removeAll();
 
         for (ChatRoom chatRoom : Application.chatRooms) {
-            JLabel label = new JLabel(chatRoom.getName());
-            label.addMouseListener(new ChatRoomMouseAdapter(chatRoom.getName()));
-            labelPanel.add(label);
+            labelPanel.add(roomLabel(chatRoom.getName()));
         }
 
         labelPanel.revalidate();
@@ -48,12 +51,26 @@ public class ChatRoomListPanel extends JPanel {
     }
 
     public void addChatRoomLabel(String chatRoomName) {
-        JLabel label = new JLabel(chatRoomName);
-        label.addMouseListener(new ChatRoomMouseAdapter(chatRoomName));
-        labelPanel.add(label);
+        labelPanel.add(roomLabel(chatRoomName));
 
         labelPanel.revalidate();
         labelPanel.repaint();
+    }
+
+    private JLabel roomLabel(String chatRoomName) {
+        JLabel room = new JLabel("  " + chatRoomName);
+        room.setOpaque(true);
+        room.setBackground(MessengerTheme.SURFACE);
+        room.setForeground(MessengerTheme.TEXT);
+        room.setFont(MessengerTheme.BODY_FONT);
+        room.setBorder(BorderFactory.createMatteBorder(
+                0, 0, 1, 0, MessengerTheme.BORDER));
+        room.setAlignmentX(LEFT_ALIGNMENT);
+        room.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        room.setPreferredSize(new Dimension(380, 34));
+        room.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        room.addMouseListener(new ChatRoomMouseAdapter(chatRoomName));
+        return room;
     }
 
     // 채팅방 레이블을 누르면, 해당 채팅방 접속
@@ -63,6 +80,14 @@ public class ChatRoomListPanel extends JPanel {
 
         public ChatRoomMouseAdapter(String chatRoomName) {
             this.chatRoomName = chatRoomName;
+        }
+
+        @Override public void mouseEntered(MouseEvent event) {
+            event.getComponent().setBackground(MessengerTheme.SOFT);
+        }
+
+        @Override public void mouseExited(MouseEvent event) {
+            event.getComponent().setBackground(MessengerTheme.SURFACE);
         }
 
         @Override

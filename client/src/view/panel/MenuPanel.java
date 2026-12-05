@@ -20,6 +20,7 @@ import view.frame.NotepadFrame;
 import view.frame.TicTacToeFrame;
 
 import view.frame.CalendarFrame;
+import view.style.MessengerTheme;
 
 public class MenuPanel extends JPanel {
 
@@ -39,6 +40,12 @@ public class MenuPanel extends JPanel {
 
     public MenuPanel(JFrame frame, String chatRoomName) {
         setLayout(null);
+        MessengerTheme.panel(this);
+        MessengerTheme.button(createChatBtn, true);
+        MessengerTheme.button(exitBtn, false);
+        MessengerTheme.button(inviteBtn, true);
+        MessengerTheme.button(profileBtn, false);
+        MessengerTheme.button(toolsBtn, false);
 
         this.chatRoomName = chatRoomName;
 

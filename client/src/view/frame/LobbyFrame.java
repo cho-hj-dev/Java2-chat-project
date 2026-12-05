@@ -6,6 +6,7 @@ import view.panel.ChatPanel;
 import view.panel.ChatRoomListPanel;
 import view.panel.ChatRoomUserListPanel;
 import view.panel.MenuPanel;
+import view.style.MessengerTheme;
 
 import javax.swing.*;
 import java.awt.event.WindowEvent;
@@ -24,13 +25,14 @@ public class LobbyFrame extends JFrame implements WindowListener {
     public static CreateChatFrame createChatFrame;
 
     public LobbyFrame() {
-        super("Chat Chat");
+        super(Application.APP_NAME);
 
         new LoginFrame(this);
         createChatFrame = new CreateChatFrame();
 
         setLayout(null);
         setSize(830, 550);
+        getContentPane().setBackground(MessengerTheme.BACKGROUND);
 
         chatPanel = new ChatPanel(this, Application.LOBBY_CHAT_NAME);
         chatRoomUserListPanel = new ChatRoomUserListPanel(this);

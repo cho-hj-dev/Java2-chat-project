@@ -7,6 +7,7 @@ import javax.swing.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.Arrays;
+import view.style.MessengerTheme;
 
 public class LoginFrame extends JFrame implements ActionListener {
     private final LobbyFrame lobbyFrame;
@@ -19,24 +20,37 @@ public class LoginFrame extends JFrame implements ActionListener {
     public LoginFrame(LobbyFrame lobbyFrame) {
         this.lobbyFrame = lobbyFrame;
         Application.loginFrame = this;
-        setTitle("로그인");
+        setTitle(Application.APP_NAME + " 로그인");
         setLayout(null);
         setSize(600, 500);
+        getContentPane().setBackground(MessengerTheme.BACKGROUND);
+        setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        JLabel heading = new JLabel(Application.APP_NAME, SwingConstants.CENTER);
+        heading.setBounds(150, 8, 300, 32);
+        heading.setFont(MessengerTheme.TITLE_FONT.deriveFont(20f));
+        heading.setForeground(MessengerTheme.PRIMARY);
+        add(heading);
         JLabel idLabel = new JLabel("아이디");
         idLabel.setBounds(100, 50, 100, 50);
+        MessengerTheme.title(idLabel);
         add(idLabel);
         idTextF.setBounds(200, 50, 300, 50);
+        MessengerTheme.input(idTextF);
         add(idTextF);
         JLabel passwordLabel = new JLabel("비밀번호");
         passwordLabel.setBounds(100, 120, 100, 50);
+        MessengerTheme.title(passwordLabel);
         add(passwordLabel);
         passwordField.setBounds(200, 120, 300, 50);
+        MessengerTheme.input(passwordField);
         add(passwordField);
         loginBtn.setBounds(150, 220, 300, 50);
+        MessengerTheme.button(loginBtn, true);
         loginBtn.addActionListener(this);
         add(loginBtn);
         signupBtn.setBounds(150, 280, 300, 50);
+        MessengerTheme.button(signupBtn, false);
         signupBtn.addActionListener(e -> {
             if (loginPending) return;
             new SignupFrame(this);
@@ -45,6 +59,7 @@ public class LoginFrame extends JFrame implements ActionListener {
         add(signupBtn);
         JButton findIdBtn = new JButton("아이디 찾기");
         findIdBtn.setBounds(150, 340, 300, 40);
+        MessengerTheme.button(findIdBtn, false);
         findIdBtn.addActionListener(e -> {
             if (loginPending) return;
             new FindIdFrame(this);
@@ -54,6 +69,7 @@ public class LoginFrame extends JFrame implements ActionListener {
         JButton resetPasswordBtn =
                 new JButton("비밀번호 재설정");
         resetPasswordBtn.setBounds(150, 390, 300, 40);
+        MessengerTheme.button(resetPasswordBtn, false);
         resetPasswordBtn.addActionListener(e -> {
             if (loginPending) return;
             new ResetPasswordFrame(this);

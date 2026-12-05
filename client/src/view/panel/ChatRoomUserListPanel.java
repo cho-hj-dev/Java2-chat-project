@@ -20,6 +20,7 @@ import java.util.Base64;
 import java.util.ArrayList;
 import java.awt.Dimension;
 import java.util.List;
+import view.style.MessengerTheme;
 
 public class ChatRoomUserListPanel extends JPanel {
 
@@ -32,6 +33,11 @@ public class ChatRoomUserListPanel extends JPanel {
     public ChatRoomUserListPanel(JFrame frame) {
         this.owner = frame;
         setLayout(null);
+        MessengerTheme.panel(this);
+        MessengerTheme.title(label);
+        MessengerTheme.secondary(weatherLabel);
+        MessengerTheme.button(weatherSearchButton, false);
+        labelPanel.setBackground(MessengerTheme.SURFACE);
 
         // 로비에서는 제목 공간의 절반을 날씨 표시에 사용한다.
         if (frame instanceof LobbyFrame) {
@@ -50,6 +56,7 @@ public class ChatRoomUserListPanel extends JPanel {
         labelPanel.setLayout(new BoxLayout(labelPanel, BoxLayout.Y_AXIS));
 
         JScrollPane scrollPane = new JScrollPane(labelPanel);
+        MessengerTheme.scroll(scrollPane);
         scrollPane.setBounds(0, 50, 400, 150);
         add(scrollPane);
 
@@ -133,6 +140,7 @@ public class ChatRoomUserListPanel extends JPanel {
                     && Application.me.getId().equals(user.getId());
             JButton userButton = new JButton(
                     user.getName() + (isMe ? " (나)" : ""));
+            MessengerTheme.button(userButton, false);
             userButton.setHorizontalAlignment(SwingConstants.LEFT);
             userButton.setAlignmentX(LEFT_ALIGNMENT);
             userButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
