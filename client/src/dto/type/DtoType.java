@@ -62,6 +62,7 @@ public enum DtoType {
 	
 	WEATHER,         // 현재 날씨 요청
 	WEATHER_RESULT,  // 현재 날씨 조회 결과
+	WEATHER_SEARCH, WEATHER_SEARCH_RESULT,
 	
 	ACCOUNT_RECOVERY,
 	ACCOUNT_RECOVERY_RESULT,

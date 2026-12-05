@@ -66,6 +66,9 @@ public class MessageSender {
 	                writer.println((InviteChatRequest) dto);
 	                break;
             
+	            case WEATHER_SEARCH:
+	                writer.println((WeatherSearchRequest) dto);
+	                break;
 	            case WEATHER:
 	                // 서버에 현재 날씨 조회를 요청한다.
 	                writer.println((WeatherRequest) dto);

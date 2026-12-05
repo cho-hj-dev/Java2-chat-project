@@ -447,12 +447,47 @@ public class ServerThread extends Thread {
 	            break;
 	        }
 	        
-	        case WEATHER: {
+        case WEATHER_SEARCH: {
+            String status = "OK";
+            List<WeatherService.Location> locations = List.of();
+            try {
+                String keyword = new String(java.util.Base64.getDecoder().decode(message),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                locations = WEATHER_SERVICE.searchLocations(keyword);
+            } catch (IllegalArgumentException exception) {
+                status = "INVALID";
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                status = "ERROR";
+            } catch (IOException | IllegalStateException exception) {
+                status = "ERROR";
+            }
+            StringBuilder response = new StringBuilder("WEATHER_SEARCH_RESULT:").append(status);
+            for (WeatherService.Location location : locations) {
+                response.append(',').append(java.util.Base64.getEncoder().encodeToString(
+                        location.name().getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                        .append(',').append(location.latitude())
+                        .append(',').append(location.longitude());
+            }
+            writeResponse(socket, response.toString());
+            break;
+        }
+        case WEATHER: {
 	            // 로그인한 사용자만 날씨를 요청할 수 있다.
 	            // 기존 run() 메서드의 로그인 검사도 이 요청에 적용된다.
 	            try {
-	                WeatherService.WeatherInfo weather =
-	                        WEATHER_SERVICE.getCurrentWeather();
+                WeatherService.WeatherInfo weather;
+                if (message.isBlank()) {
+                    weather = WEATHER_SERVICE.getCurrentWeather();
+                } else {
+                    String[] parts = message.split(",", 3);
+                    if (parts.length != 3) throw new IllegalArgumentException();
+                    double latitude = Double.parseDouble(parts[0]);
+                    double longitude = Double.parseDouble(parts[1]);
+                    String name = new String(java.util.Base64.getDecoder().decode(parts[2]),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    weather = WEATHER_SERVICE.getWeather(latitude, longitude, name);
+                }
 	
 	                // 지역명과 설명은 쉼표 등이 들어갈 수 있어 Base64로 전송한다.
 	                String city = java.util.Base64.getEncoder()
@@ -470,7 +505,7 @@ public class ServerThread extends Thread {
 	            } catch (InterruptedException exception) {
 	                Thread.currentThread().interrupt();
 	                writeResponse(socket, "WEATHER_RESULT:ERROR");
-	            } catch (IOException | IllegalStateException exception) {
+	            } catch (IOException | IllegalStateException | IllegalArgumentException exception) {
 	                // API 키나 요청 URL은 출력하지 않고 오류 종류만 기록한다.
 	                System.err.println("날씨 조회 실패: "
 	                        + exception.getClass().getSimpleName());

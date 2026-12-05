@@ -97,6 +97,9 @@ public class MessageReceiver extends Thread {
                     Application.signupFrame.showSignupResult("ERROR");
                     Application.signupFrame.addressSearchConnectionFailed();
                 }
+                if (LobbyFrame.chatRoomUserListPanel != null) {
+                    LobbyFrame.chatRoomUserListPanel.weatherConnectionFailed();
+                }
                 
                 // 수신 연결이 끝나면 남아 있는 채팅 화면에서도 전송을 막는다.
                 for (ChatPanel panel : Application.chatPanelMap.values()) {
@@ -544,6 +547,10 @@ public class MessageReceiver extends Thread {
                 }
                 break;
                 
+            case WEATHER_SEARCH_RESULT: {
+                LobbyFrame.chatRoomUserListPanel.showWeatherSearchResult(message);
+                break;
+            }
             case WEATHER_RESULT: {
                 if ("ERROR".equals(message)) {
                     LobbyFrame.chatRoomUserListPanel.setWeatherText(
