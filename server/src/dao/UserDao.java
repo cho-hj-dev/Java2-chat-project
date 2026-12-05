@@ -16,6 +16,17 @@ import java.security.GeneralSecurityException;
 
 public class UserDao {
 
+    public boolean nicknameExists(String nickname) throws SQLException {
+        String sql = "SELECT 1 FROM users WHERE nickname = ? LIMIT 1";
+        try (Connection connection = DBConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, nickname);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
     public Optional<PublicProfile> findPublicProfileByLoginId(String loginId)
             throws SQLException {
         String sql = """

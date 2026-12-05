@@ -131,7 +131,7 @@ public class AccountRecoveryService {
     }
 
     // null: 번호 오류·만료, 빈 문자열: 인증 성공했지만 가입 계정 없음
-    // 그 외: 확인된 계정의 로그인 아이디
+    // 그 외: 확인된 계정의 로그인 아이디 목록(줄바꿈 구분)
     public String verifyFindIdCode(
             long verificationId, String inputEmail, String code)
             throws Exception {
@@ -206,24 +206,28 @@ public class AccountRecoveryService {
                     }
                 }
 
-                String loginId = "";
+                StringBuilder loginIds = new StringBuilder();
                 try (PreparedStatement statement =
                         connection.prepareStatement("""
                                 SELECT login_id
                                 FROM users
                                 WHERE email = ?
                                   AND email_verified_at IS NOT NULL
+                                ORDER BY user_id
                                 """)) {
                     statement.setString(1, email);
                     try (ResultSet result = statement.executeQuery()) {
-                        if (result.next()) {
-                            loginId = result.getString("login_id");
+                        while (result.next()) {
+                            if (loginIds.length() > 0) {
+                                loginIds.append('\n');
+                            }
+                            loginIds.append(result.getString("login_id"));
                         }
                     }
                 }
 
                 connection.commit();
-                return loginId;
+                return loginIds.toString();
 
             } catch (Exception e) {
                 connection.rollback();

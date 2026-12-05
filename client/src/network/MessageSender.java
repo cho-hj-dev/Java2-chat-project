@@ -85,6 +85,9 @@ public class MessageSender {
             	case CHECK_ID:
             		writer.println((CheckIdRequest) dto);
             		break;
+                case CHECK_NICKNAME:
+                    writer.println((CheckNicknameRequest) dto);
+                    break;
             	case SIGNUP:
             	    writer.println((SignupRequest) dto);
             	    break;

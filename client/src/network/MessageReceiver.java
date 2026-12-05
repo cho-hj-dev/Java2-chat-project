@@ -108,6 +108,8 @@ public class MessageReceiver extends Thread {
     private void processReceivedMessage(DtoType type, String message) {
     	if (Application.me == null && type != DtoType.LOGIN_RESULT
     	        && type != DtoType.CHECK_ID
+                && type != DtoType.CHECK_NICKNAME
+                && type != DtoType.SIGNUP
     	        && type != DtoType.EMAIL_CODE_RESULT
     	        && type != DtoType.ACCOUNT_RECOVERY_RESULT) return;
 
@@ -500,6 +502,20 @@ public class MessageReceiver extends Thread {
                 break;
             }
             
+            case CHECK_NICKNAME: {
+                String[] result = message.split(",", 2);
+                if (result.length == 2 && Application.signupFrame != null) {
+                    try {
+                        String nickname = new String(Base64.getDecoder().decode(result[0]),
+                                StandardCharsets.UTF_8);
+                        Application.signupFrame.showCheckNicknameResult(nickname, result[1]);
+                    } catch (IllegalArgumentException ignored) {
+                        // 잘못된 응답은 화면에 반영하지 않는다.
+                    }
+                }
+                break;
+            }
+
             case SIGNUP: {
                 SignupFrame frame = Application.signupFrame;
                 if (frame != null) frame.showSignupResult(message);

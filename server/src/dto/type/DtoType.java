@@ -80,6 +80,7 @@ public enum DtoType {
     LOGIN,
     LOGIN_RESULT,
     CHECK_ID,
+    CHECK_NICKNAME,
     SIGNUP,
     CREATE_CHAT,
     ENTER_CHAT, EXIT_CHAT, EXIT_CHAT_RESULT,
