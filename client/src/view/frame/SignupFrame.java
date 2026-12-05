@@ -22,6 +22,8 @@ public class SignupFrame extends JFrame {
     private final JTextField postalCodeField = new JTextField();
     private final JTextField addressField = new JTextField();
     private final JTextField addressDetailField = new JTextField();
+    private final JButton addressSearchButton = new JButton("주소 검색");
+    private AddressSearchDialog addressSearchDialog;
     private final JLabel idResult = new JLabel("아이디 중복확인 필요");
     private final JLabel passwordResult = new JLabel("");
     private final JLabel confirmResult = new JLabel("");
@@ -70,6 +72,19 @@ public class SignupFrame extends JFrame {
         addRow("우편번호", postalCodeField, 305);
         addRow("기본주소", addressField, 365);
         addRow("상세주소", addressDetailField, 425);
+        postalCodeField.setBounds(190, 305, 190, 35);
+        addressSearchButton.setBounds(390, 305, 105, 35);
+        addressSearchButton.addActionListener(e -> {
+            if (signupPending) return;
+            addressSearchDialog = new AddressSearchDialog(this, (zip, road) -> {
+                postalCodeField.setText(zip);
+                addressField.setText(road);
+                addressDetailField.requestFocusInWindow();
+            });
+            addressSearchDialog.setVisible(true);
+            addressSearchDialog = null;
+        });
+        add(addressSearchButton);
         addRow("이메일", emailField, 485, true);
         addRow("인증번호", emailCodeField, 545, true);
 
@@ -438,6 +453,7 @@ public class SignupFrame extends JFrame {
         postalCodeField.setEditable(!pending);
         addressField.setEditable(!pending);
         addressDetailField.setEditable(!pending);
+        addressSearchButton.setEnabled(!pending);
         checkIdButton.setEnabled(!pending);
         checkNicknameButton.setEnabled(!pending);
         backButton.setEnabled(!pending);
@@ -547,6 +563,18 @@ public class SignupFrame extends JFrame {
             case "DUPLICATE_EMAIL" -> "이미 등록된 이메일입니다. 다른 이메일을 사용하세요.";
         };
         showError(message);
+    }
+
+    public void showAddressSearchResult(String response) {
+        if (addressSearchDialog != null) {
+            addressSearchDialog.showResult(response);
+        }
+    }
+
+    public void addressSearchConnectionFailed() {
+        if (addressSearchDialog != null) {
+            addressSearchDialog.connectionFailed();
+        }
     }
 
     private void showError(String message) {
