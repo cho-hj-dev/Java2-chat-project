@@ -364,33 +364,42 @@ public class ProfileFrame extends JFrame {
         updateControls();
         statusLabel.setText("사진 처리 중...");
 
-        new SwingWorker<ProfileImages.PreparedPhoto, Void>() {
+        new SwingWorker<java.awt.image.BufferedImage, Void>() {
             @Override
-            protected ProfileImages.PreparedPhoto doInBackground()
+            protected java.awt.image.BufferedImage doInBackground()
                     throws Exception {
-                return ProfileImages.prepare(path);
+                return ProfileImages.read(path);
             }
 
             @Override
             protected void done() {
-                imageWorking = false;
-
-                if (!isDisplayable()) {
-                    return;
-                }
-
                 try {
-                    var photo = get();
-                    imageData = photo.encoded();
-                    imageAction = "REPLACE";
-                    photoLabel.setIcon(new ImageIcon(photo.preview()));
-                    photoLabel.setText("");
-                    statusLabel.setText("사진 변경 준비 완료. 저장을 누르세요.");
+                    java.awt.image.BufferedImage source = get();
+                    try {
+                        if (isDisplayable()) {
+                            var photo = ProfilePhotoEditorDialog.edit(
+                                    ProfileFrame.this, source);
+                            if (photo != null) {
+                                imageData = photo.encoded();
+                                imageAction = "REPLACE";
+                                photoLabel.setIcon(new ImageIcon(photo.preview()));
+                                photoLabel.setText("");
+                                statusLabel.setText("사진 변경 준비 완료. 저장을 누르세요.");
+                            } else {
+                                statusLabel.setText("사진 변경을 취소했습니다.");
+                            }
+                        }
+                    } finally {
+                        source.flush();
+                    }
                 } catch (Exception e) {
-                    showError("5MB 이하, 2천만 화소 이하의 PNG/JPG를 선택하세요.");
+                    if (isDisplayable()) {
+                        showError("5MB 이하, 2천만 화소 이하의 PNG/JPG를 선택하세요.");
+                    }
+                } finally {
+                    imageWorking = false;
+                    if (isDisplayable()) updateControls();
                 }
-
-                updateControls();
             }
         }.execute();
     }
