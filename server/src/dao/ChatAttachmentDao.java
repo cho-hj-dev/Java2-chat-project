@@ -136,6 +136,7 @@ public class ChatAttachmentDao {
                 JOIN chat_messages m ON m.message_id = a.message_id
                 JOIN chat_rooms r ON r.room_id = m.room_id
                 WHERE a.attachment_id = ?
+                  AND r.is_closed = FALSE
                   AND (
                       r.room_name = 'Lobby'
                       OR EXISTS (

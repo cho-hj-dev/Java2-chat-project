@@ -381,6 +381,10 @@ public class ServerThread extends Thread {
 	            closeAdminRoom(message);
 	            break;
 	        }
+        case ADMIN_ROOM_REOPEN: {
+            reopenAdminRoom(message);
+            break;
+        }
 	        case ADMIN_ROOM_LIST: {
 	            sendAdminRooms(message);
 	            break;
@@ -964,6 +968,10 @@ public class ServerThread extends Thread {
                         break;
                     }
 
+                    if (room.isClosed()) {
+                        break;
+                    }
+
                     // 재접속한 1:1 방은 저장된 참여자 ID로 검사한다.
                     if (room.getType() == RoomType.DIRECT
                             && !room.hasMember(loggedInUser.getMemberId())) {
@@ -1008,6 +1016,7 @@ public class ServerThread extends Thread {
                         request.getChatRoomName());
 
                 if (room == null
+                        || room.isClosed()
                         || !room.hasMember(loggedInUser.getMemberId())
                         || !room.getUsers().contains(loggedInUser)) {
                     writeResponse(socket, "EXIT_CHAT_RESULT:ERROR," + request.getChatRoomName());
@@ -1257,7 +1266,7 @@ public class ServerThread extends Thread {
         for (ChatRoom room : chatService.getChatRooms()) {
             // 그룹/1:1 모두 저장된 참여자에게만 표시한다.
             // 방에서 나가면 참여자 ID가 삭제되므로 재접속해도 보이지 않는다.
-            if (room.hasMember(viewer.getMemberId())) {
+            if (!room.isClosed() && room.hasMember(viewer.getMemberId())) {
                 visible.add(room);
             }
         }
@@ -1283,6 +1292,12 @@ public class ServerThread extends Thread {
             if (roomName.isBlank() || roomName.length() > 40
                     || messageId <= 0) {
                 throw new IllegalArgumentException("이미지 요청 값 오류");
+            }
+
+            ChatRoom requestedRoom = chatService.getChatRoom(roomName);
+            if (requestedRoom == null || requestedRoom.isClosed()) {
+                writeResponse(socket, "GALLERY_IMAGE_END:" + messageId + ",ERROR");
+                return;
             }
 
             // DAO가 이 이미지가 요청한 방에 있는지와
@@ -1387,6 +1402,7 @@ public class ServerThread extends Thread {
             synchronized (chatService) {
                 ChatRoom room = chatService.getChatRoom(roomName);
                 allowed = room != null
+                        && !room.isClosed()
                         && (ChatDao.LOBBY_CHAT_NAME.equals(roomName)
                             || room.hasMember(loggedInUser.getMemberId()));
             }
@@ -1557,6 +1573,7 @@ public class ServerThread extends Thread {
             synchronized (chatService) {
                 ChatRoom room = chatService.getChatRoom(roomName);
                 allowed = room != null
+                        && !room.isClosed()
                         && (ChatDao.LOBBY_CHAT_NAME.equals(roomName)
                                 || room.hasMember(loggedInUser.getMemberId()));
             }
@@ -1943,10 +1960,12 @@ public class ServerThread extends Thread {
             } else {
                 for (AdminRoomDao.RoomRow row : new AdminRoomDao().findRooms()) {
                     int onlineCount = 0;
+                    boolean closed = false;
                     synchronized (chatService) {
                         for (ChatRoom room : chatService.getChatRooms()) {
                             if (room.getRoomId() == row.id()) {
                                 onlineCount = room.getUsers().size();
+                                closed = room.isClosed();
                                 break;
                             }
                         }
@@ -1955,7 +1974,8 @@ public class ServerThread extends Thread {
                             + requestId + "," + row.id() + ","
                             + encodeReplyField(row.name()) + ","
                             + row.type() + "," + row.createdAt() + ","
-                            + row.memberCount() + "," + onlineCount);
+                            + row.memberCount() + "," + onlineCount + ","
+                            + closed);
                 }
             }
         } catch (SQLException e) {
@@ -2027,7 +2047,9 @@ public class ServerThread extends Thread {
             if (roomId <= 0) {
                 status = "INVALID";
             } else if (adminAllowed()) {
-                closed = chatService.forceCloseRoom(roomId);
+                synchronized (chatService) {
+                    closed = chatService.forceCloseRoom(roomId);
+                }
                 status = closed == null ? "NOT_FOUND" : "OK";
             }
         } catch (NumberFormatException e) {
@@ -2052,6 +2074,32 @@ public class ServerThread extends Thread {
             }
         }
         sendMessage(new ChatRoomListResponse(chatService.getChatRooms()));
+    }
+
+    private void reopenAdminRoom(String request) {
+        String[] values = request.split(",", -1);
+        if (values.length != 2 || !validRequestId(values[0])) return;
+        String status = "DENIED";
+        try {
+            long roomId = Long.parseLong(values[1]);
+            if (roomId <= 0) {
+                status = "INVALID";
+            } else if (adminAllowed()) {
+                synchronized (chatService) {
+                    status = chatService.reopenRoom(roomId) == null ? "NOT_FOUND" : "OK";
+                }
+            }
+        } catch (NumberFormatException e) {
+            status = "INVALID";
+        } catch (SQLException | IllegalStateException e) {
+            System.err.println("채팅방 재개 실패: " + e.getClass().getSimpleName());
+            status = "ERROR";
+        }
+        writeResponse(socket, DtoType.ADMIN_ROOM_REOPEN_RESULT + ":"
+                + values[0] + "," + status);
+        if ("OK".equals(status)) {
+            sendMessage(new ChatRoomListResponse(chatService.getChatRooms()));
+        }
     }
 
     private void sendPublicProfile(String request) {

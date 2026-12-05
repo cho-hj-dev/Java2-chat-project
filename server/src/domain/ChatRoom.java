@@ -11,6 +11,7 @@ public class ChatRoom {
     private final long roomId;
     private final String name;
     private final RoomType type;
+    private volatile boolean closed;
 
     // 방 화면에 연결된 사용자들이다. 접속이 끊기면 여기서는 제거한다.
     private final List<User> users = new ArrayList<>();
@@ -77,6 +78,14 @@ public class ChatRoom {
 
     public RoomType getType() {
         return type;
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    public void setClosed(boolean closed) {
+        this.closed = closed;
     }
 
     public List<User> getUsers() {

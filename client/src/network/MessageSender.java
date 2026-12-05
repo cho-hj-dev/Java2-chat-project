@@ -32,7 +32,8 @@ public class MessageSender {
                     ADMIN_WORD_LIST, ADMIN_WORD_ADD, ADMIN_WORD_REMOVE:
                 writer.println(dto);
                 break;
-            case ADMIN_ROOM_LIST, ADMIN_ROOM_MEMBERS, ADMIN_ROOM_CLOSE:
+            case ADMIN_ROOM_LIST, ADMIN_ROOM_MEMBERS, ADMIN_ROOM_CLOSE,
+                    ADMIN_ROOM_REOPEN:
 	                writer.println(dto);
 	                break;
 	            case ADMIN_ACCESS:

@@ -35,6 +35,7 @@ public class ChatService {
                         stored.roomId(),
                         stored.name(),
                         stored.type());
+                room.setClosed(stored.closed());
 
                 for (int memberId
                         : persistenceDao.findMemberIds(stored.roomId())) {
@@ -66,6 +67,10 @@ public class ChatService {
         ChatRoom room = chatDao.findChatRoomByName(chatRoomName)
                 .orElseThrow(
                         () -> new ChatRoomNotFoundException(chatRoomName));
+
+        if (room.isClosed()) {
+            throw new IllegalArgumentException("관리자가 종료한 채팅방입니다.");
+        }
 
         int memberId = user.getMemberId();
 
@@ -174,6 +179,10 @@ public class ChatService {
                 .orElseThrow(
                         () -> new ChatRoomNotFoundException(chatRoomName));
 
+        if (room.isClosed()) {
+            throw new IllegalStateException("종료된 채팅방은 나갈 수 없습니다.");
+        }
+
         User user = chatDao.findUserById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
@@ -206,18 +215,35 @@ public class ChatService {
         }
     }
 
-    /** DB 삭제가 성공한 뒤에만 메모리 방 목록에서 제거한다. */
+    /** 방과 기록은 남기고 현재 입장자만 퇴장시킨다. */
     public synchronized ChatRoom forceCloseRoom(long roomId) {
         ChatRoom room = chatDao.getChatRooms().stream()
                 .filter(candidate -> candidate.getRoomId() == roomId)
                 .findFirst().orElse(null);
-        if (room == null || roomId <= 0) return null;
+        if (room == null || roomId <= 0 || room.isClosed()) return null;
         try {
-            if (!persistenceDao.deleteRoom(roomId)) return null;
-            chatDao.getChatRooms().remove(room);
+            if (!persistenceDao.setRoomClosed(roomId, true)) return null;
+            room.setClosed(true);
+            for (User user : new java.util.ArrayList<>(room.getUsers())) {
+                room.removeUser(user);
+            }
             return room;
         } catch (SQLException e) {
             throw new IllegalStateException("채팅방 강제종료 DB 처리 실패", e);
+        }
+    }
+
+    public synchronized ChatRoom reopenRoom(long roomId) {
+        ChatRoom room = chatDao.getChatRooms().stream()
+                .filter(candidate -> candidate.getRoomId() == roomId)
+                .findFirst().orElse(null);
+        if (room == null || roomId <= 0 || !room.isClosed()) return null;
+        try {
+            if (!persistenceDao.setRoomClosed(roomId, false)) return null;
+            room.setClosed(false);
+            return room;
+        } catch (SQLException e) {
+            throw new IllegalStateException("채팅방 재개 DB 처리 실패", e);
         }
     }
 

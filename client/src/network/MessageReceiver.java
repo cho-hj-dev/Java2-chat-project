@@ -184,6 +184,12 @@ public class MessageReceiver extends Thread {
 	            }
 	            break;
 	        }
+	        case ADMIN_ROOM_REOPEN_RESULT: {
+	            if (Application.adminFrame != null) {
+	                Application.adminFrame.finishReopen(message);
+	            }
+	            break;
+	        }
 	        case ADMIN_ROOM_CLOSED: {
 	            String roomName = decodeReplyField(message);
 	            ChatPanel panel = Application.chatPanelMap.remove(roomName);
@@ -194,7 +200,7 @@ public class MessageReceiver extends Thread {
 	            Application.chatRooms.removeIf(room -> roomName.equals(room.getName()));
 	            LobbyFrame.chatRoomListPanel.paintChatRoomList();
 	            JOptionPane.showMessageDialog(Application.lobbyFrame,
-	                    "관리자가 [" + roomName + "] 채팅방을 강제 종료했습니다.");
+	                    "관리자가 [" + roomName + "] 채팅방을 종료했습니다. 재개 전까지 입장할 수 없습니다.");
 	            break;
 	        }
 	        case ADMIN_ROOM_ITEM: {
