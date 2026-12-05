@@ -17,7 +17,7 @@ public class ChatPersistenceDao {
 
     // DB에서 읽은 방의 기본 정보다.
     // 현재 접속 중인 사용자 목록과 DB의 참여자 목록은 별개로 관리한다.
-    public record StoredRoom(long roomId, String name, RoomType type) {}
+    public record StoredRoom(long roomId, String name, RoomType type, boolean closed) {}
 
     public long createRoom(
             String name,
@@ -76,7 +76,7 @@ public class ChatPersistenceDao {
 
     public List<StoredRoom> findRooms() throws SQLException {
         String sql = """
-                SELECT room_id, room_name, room_type
+                SELECT room_id, room_name, room_type, is_closed
                 FROM chat_rooms
                 WHERE room_name <> 'Lobby'
                 ORDER BY room_id
@@ -92,7 +92,8 @@ public class ChatPersistenceDao {
                 rooms.add(new StoredRoom(
                         result.getLong("room_id"),
                         result.getString("room_name"),
-                        RoomType.valueOf(result.getString("room_type"))));
+                        RoomType.valueOf(result.getString("room_type")),
+                        result.getBoolean("is_closed")));
             }
         }
 
@@ -191,6 +192,21 @@ public class ChatPersistenceDao {
                 connection.rollback();
                 throw exception;
             }
+        }
+    }
+
+    /** 방과 대화 기록을 유지하면서 일반 사용자 입장만 막는다. */
+    public boolean setRoomClosed(long roomId, boolean closed) throws SQLException {
+        String sql = """
+                UPDATE chat_rooms SET is_closed = ?
+                WHERE room_id = ? AND room_name <> 'Lobby' AND is_closed <> ?
+                """;
+        try (Connection connection = DBConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setBoolean(1, closed);
+            statement.setLong(2, roomId);
+            statement.setBoolean(3, closed);
+            return statement.executeUpdate() == 1;
         }
     }
 
